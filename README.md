@@ -1,8 +1,7 @@
 # Clawper
 
-A live Metal wallpaper for macOS: Claude's mascot travels between seven places (a meadow, deep
-space, the deep sea, a night train, a rainy window, an aurora lake and above the clouds), drawn in
-real time on the GPU. Created By Amjad.
+A live Metal wallpaper for macOS: Claude's mascot travels between different places, drawn in real
+time on the GPU. Created By Amjad.
 
 - `journey/`: the engine and every place (Swift + Metal shaders in `journey/shaders/`)
 - `lockext/`: the lock-screen wallpaper extension
