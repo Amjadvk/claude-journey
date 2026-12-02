@@ -4,6 +4,7 @@ import Cocoa
 import Metal
 import ServiceManagement
 import Carbon.HIToolbox
+import Sparkle
 
 final class WallpaperWindow: NSWindow {
     override var canBecomeKey: Bool { false }
@@ -42,6 +43,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var volumeSlider: NSSlider?
     private var presenceTimer: Timer?
     private var onTopTick = 0
+    /// in-app updates from QStore (feed + signing key are in Info.plist)
+    private let updater = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
 
     /// seconds spent at each place
     private var pace: Double {
@@ -73,7 +76,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if self.onTopTick % 3 == 0 { self.keepOnTop() }
         }
         ws.addObserver(self, selector: #selector(spaceChanged), name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
-        registerLockHotKey()
+        if lockScreen { registerLockHotKey() }
         // keep the lock screen ours across restarts / macOS resets (checked once, a little after login)
         if lockScreen {
             DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 8) { LockScreen.reapplyIfNeeded() }
@@ -135,6 +138,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
               let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] else { return }
         let base = Int(CGWindowLevelForKey(.desktopWindow)), cap = Int(CGWindowLevelForKey(.desktopIconWindow)) - 1
         let me = Int(getpid())
+        // a second copy of this app (another install, or a test copy) is not a rival: never fight it
+        let twins = Set(NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "")
+                            .map { Int($0.processIdentifier) })
         let minArea = (NSScreen.screens.map { $0.frame.width * $0.frame.height }.min() ?? 0) * 0.5
         var level = base
         var rivals: [(index: Int, layer: Int)] = []
@@ -142,6 +148,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         for (i, w) in list.enumerated() {
             guard let layer = w[kCGWindowLayer as String] as? Int, layer >= base, layer <= cap else { continue }
             if (w[kCGWindowOwnerPID as String] as? Int) == me { ourLast = i; continue }
+            if let pid = w[kCGWindowOwnerPID as String] as? Int, twins.contains(pid) { continue }
             guard let b = w[kCGWindowBounds as String] as? [String: Any],
                   let bw = b["Width"] as? CGFloat, let bh = b["Height"] as? CGFloat, bw * bh >= minArea,
                   (w[kCGWindowAlpha as String] as? Double ?? 1) > 0.01 else { continue }
@@ -232,10 +239,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func buildStatusItem() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        statusItem.button?.image = NSImage(systemSymbolName: "sparkles", accessibilityDescription: "Claude Journey")
+        statusItem.button?.image = NSImage(systemSymbolName: "sparkles", accessibilityDescription: "Clawper")
         let menu = NSMenu()
         menu.delegate = self
-        let title = NSMenuItem(title: "Claude Journey", action: nil, keyEquivalent: "")
+        let title = NSMenuItem(title: "Clawper", action: nil, keyEquivalent: "")
         title.isEnabled = false
         menu.addItem(title)
         let now = NSMenuItem(title: "", action: nil, keyEquivalent: "")
@@ -307,7 +314,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let lk = NSMenuItem(title: "Use on Lock Screen", action: #selector(toggleLockScreen), keyEquivalent: "")
         lk.target = self; lk.toolTip = "Shows the live journey when your Mac locks or sits idle (the screen-saver slot)."
         menu.addItem(lk); lockItem = lk
-        let ln = NSMenuItem(title: "Lock with Claude Journey", action: #selector(lockNow), keyEquivalent: "j")
+        let ln = NSMenuItem(title: "Lock with Clawper", action: #selector(lockNow), keyEquivalent: "j")
         ln.keyEquivalentModifierMask = [.control, .command]
         ln.target = self; ln.toolTip = "Locks the Mac by starting the screen saver, so the live journey plays while it's locked. Works from anywhere with ⌃⌘J."
         menu.addItem(ln); lockNowItem = ln
@@ -316,7 +323,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         li.target = self; menu.addItem(li); loginItem = li
 
         menu.addItem(.separator())
-        menu.addItem(NSMenuItem(title: "Quit Claude Journey", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+        let ab = NSMenuItem(title: "About Clawper", action: #selector(showAbout), keyEquivalent: "")
+        ab.target = self; menu.addItem(ab)
+        let up = NSMenuItem(title: "Check for Updates…", action: #selector(checkForUpdates), keyEquivalent: "")
+        up.target = self; menu.addItem(up)
+        menu.addItem(NSMenuItem(title: "Quit Clawper", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
         statusItem.menu = menu
         refreshChecks()
     }
@@ -393,7 +404,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     a.messageText = turnOn ? "Couldn't turn on the lock screen" : "Couldn't restore the screen saver"
                     a.informativeText = "\(failure)"
                     a.runModal()
-                } else { self.lockScreen = turnOn }
+                } else {
+                    self.lockScreen = turnOn
+                    // the ⌃⌘J shortcut only exists while the lock screen is in use
+                    if turnOn { self.registerLockHotKey() } else { self.unregisterLockHotKey() }
+                }
                 self.refreshChecks()
             }
         }
@@ -403,22 +418,46 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func lockNow() {
         let saver = URL(fileURLWithPath: "/System/Library/CoreServices/ScreenSaverEngine.app")
         NSWorkspace.shared.openApplication(at: saver, configuration: NSWorkspace.OpenConfiguration()) { _, err in
-            if let err { NSLog("Lock with Claude Journey failed: \(err)") }
+            if let err { NSLog("Lock with Clawper failed: \(err)") }
         }
     }
 
     // Global shortcut ⌃⌘J → lock with the journey, from anywhere. Uses a Carbon hot key, which (unlike a
     // global event monitor) needs no Accessibility/Input-Monitoring permission and can't read your typing.
     private var lockHotKey: EventHotKeyRef?
+    private var hotKeyHandlerInstalled = false
     private func registerLockHotKey() {
-        var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: OSType(kEventHotKeyPressed))
-        InstallEventHandler(GetApplicationEventTarget(), { _, _, _ in
-            DispatchQueue.main.async { (NSApp.delegate as? AppDelegate)?.lockNow() }
-            return noErr
-        }, 1, &spec, nil, nil)
+        guard lockHotKey == nil else { return }
+        if !hotKeyHandlerInstalled {
+            var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: OSType(kEventHotKeyPressed))
+            InstallEventHandler(GetApplicationEventTarget(), { _, _, _ in
+                DispatchQueue.main.async { (NSApp.delegate as? AppDelegate)?.lockNow() }
+                return noErr
+            }, 1, &spec, nil, nil)
+            hotKeyHandlerInstalled = true
+        }
         let id = EventHotKeyID(signature: OSType(0x434A4E59) /* 'CJNY' */, id: 1)
         RegisterEventHotKey(UInt32(kVK_ANSI_J), UInt32(controlKey | cmdKey), id, GetApplicationEventTarget(), 0, &lockHotKey)
     }
+    private func unregisterLockHotKey() {
+        if let k = lockHotKey { UnregisterEventHotKey(k); lockHotKey = nil }
+    }
+
+    // MARK: about + updates (an accessory app has to come forward first, or these open behind other windows)
+
+    @objc private func showAbout() {
+        NSApp.activate(ignoringOtherApps: true)
+        let para = NSMutableParagraphStyle(); para.alignment = .center
+        let credits = NSAttributedString(string: "Created By Amjad", attributes: [
+            .font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize, weight: .medium),
+            .foregroundColor: NSColor.labelColor, .paragraphStyle: para])
+        NSApp.orderFrontStandardAboutPanel(options: [.credits: credits])
+    }
+    @objc private func checkForUpdates() {
+        NSApp.activate(ignoringOtherApps: true)
+        updater.checkForUpdates(nil)
+    }
+
     @objc private func toggleLogin() {
         do {
             if SMAppService.mainApp.status == .enabled { try SMAppService.mainApp.unregister() }
@@ -426,7 +465,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         } catch {
             let a = NSAlert()
             a.messageText = "Couldn't change Login Items"
-            a.informativeText = "Add Claude Journey manually in System Settings → General → Login Items.\n\n\(error.localizedDescription)"
+            a.informativeText = "Add Clawper manually in System Settings → General → Login Items.\n\n\(error.localizedDescription)"
             a.runModal()
         }
         refreshChecks()

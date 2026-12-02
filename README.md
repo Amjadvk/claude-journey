@@ -1,21 +1,24 @@
-# Claude Meadow — live wallpaper
+# Clawper
 
-A blue-hour meadow: wind rolling through ~110k grass blades, a moonlit lake that
-reflects the mountains, drifting mist, fireflies, shooting stars, and the Claude
-mascot sitting on a rock beside its lantern.
+A live Metal wallpaper for macOS: Claude's mascot travels between seven places (a meadow, deep
+space, the deep sea, a night train, a rainy window, an aurora lake and above the clouds), drawn in
+real time on the GPU. Created By Amjad.
 
-## Native app (default, ~5% CPU at 60 fps)
-- `mac/Shaders.metal` — all shading (sky, grass wind, water, mascot lighting)
-- `mac/Scene.swift` — procedural geometry (terrain, grass, mountains, mascot, rock, lantern)
-- `mac/Renderer.swift` — Metal renderer, mascot animation, snapshot mode
-- `mac/main.swift` — wallpaper host: one window per display, pauses when covered/asleep/locked
-- `./build-app.sh` → `dist/Claude Meadow.app`
+- `journey/`: the engine and every place (Swift + Metal shaders in `journey/shaders/`)
+- `lockext/`: the lock-screen wallpaper extension
+- `journey-saver/`: the screen saver
+- `vendor/Sparkle.framework`: in-app updates from QStore
 
-Menu bar ✨: Pause, Quality (Battery saver / Balanced / Best = native 4K), Frame Rate, Lake Reflections, Open at Login, Quit.
+## Build
 
-Snapshot without a window (for tweaking):
-`"dist/Claude Meadow.app/Contents/MacOS/ClaudeMeadow" --snapshot 20 out.png 2880 1620 med 1`
+```bash
+APP_VERSION=3.1.0 ./build-journey.sh          # dist/Clawper.app (universal, signed)
+./build-saver.sh "$PWD/dist/Clawper.saver"
+```
 
-## WebGL version (fallback / browser preview)
-- `src/main.js` (Three.js) → `npm run build` → `web/`
-- `./build-web-app.sh` → `dist/web/Claude Meadow (WebGL).app` (~27% CPU at 60 fps)
+The build also copies `STORE.md` and `CHANGELOG.md` next to the app for QStore. Check it with
+`./bin/qstore check dist/Clawper.app` from the QStore checkout, then publish from the QStore app.
+Raise `APP_VERSION` for each release; the build number is a timestamp, so it always goes up.
+
+Test frames: `ClaudeJourney --snapshot <place 0-6> -1 <seconds> out.png [w h quality]`.
+The icon comes from the studio scene; see `tools/make-icon.swift`.

@@ -202,7 +202,7 @@ final class Engine {
     let quality: Quality
     let world = World()
     let shared: SharedObjects
-    let stops: [Stop]
+    private(set) var stops: [Stop]
     let journey: Journey
     var exposure: Float = 0.82
     var bloom: Float = 0.08
@@ -229,6 +229,9 @@ final class Engine {
                  try RainStop(gpu: gpu, shared: shared, quality: quality),
                  try AuroraStop(gpu: gpu, shared: shared, quality: quality),
                  try CloudsStop(gpu: gpu, shared: shared, quality: quality)]
+        if let spec = ProcessInfo.processInfo.environment["JOURNEY_STUDIO"] {
+            stops.append(try StudioStop(gpu: gpu, shared: shared, spec: spec))
+        }
         journey = Journey(arrives: stops.map { $0.arrives }, leaves: stops.map { $0.leaves },
                           nightOnly: stops.map { $0.alwaysNight })
         downPSO = try gpu.pso("fsq_vs", "bloom_down_fs", samples: 1, depth: false)
