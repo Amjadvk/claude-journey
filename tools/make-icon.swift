@@ -1,10 +1,9 @@
 // Makes assets/AppIcon.icns from a rendered frame: crops a square around the mascot and fits it into the
 // standard macOS icon shape (rounded square on a 1024 canvas with a soft shadow).
 // usage: swift tools/make-icon.swift <frame.png> <cropX> <cropY> <cropSize> <out.iconset>
-// The Clawper icon (3.1.0): the mascot alone on teal, from the studio scene (journey/Studio.swift):
-//   JOURNEY_SEED=0 JOURNEY_STUDIO="0.10 0.78 0.70" ClaudeJourney --snapshot 7 -1 3 teal.png 2048 2048 high
-//   swift tools/make-icon.swift teal.png 0 0 2048 AppIcon.iconset && iconutil -c icns AppIcon.iconset -o assets/AppIcon.icns
-// Other colours tried: yellow "1.0 0.80 0.15", blue "0.13 0.45 0.95", violet "0.62 0.42 0.98".
+// The Clawper icon (from 3.1.0): artwork supplied by Amjad, kept at assets/icon-source.png (1254 px):
+//   swift tools/make-icon.swift assets/icon-source.png 0 0 1254 AppIcon.iconset && iconutil -c icns AppIcon.iconset -o assets/AppIcon.icns
+// (journey/Studio.swift can still render the mascot alone on a flat colour: JOURNEY_STUDIO="r g b", place 7.)
 import AppKit
 let a = CommandLine.arguments
 let src = NSImage(contentsOfFile: a[1])!.cgImage(forProposedRect: nil, context: nil, hints: nil)!

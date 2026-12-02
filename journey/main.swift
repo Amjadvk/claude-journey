@@ -77,6 +77,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         ws.addObserver(self, selector: #selector(spaceChanged), name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
         if lockScreen { registerLockHotKey() }
+        enableLoginByDefault()
         // keep the lock screen ours across restarts / macOS resets (checked once, a little after login)
         if lockScreen {
             DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 8) { LockScreen.reapplyIfNeeded() }
@@ -458,7 +459,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         updater.checkForUpdates(nil)
     }
 
+    /// "Open at Login" starts out on: the first run from an installed copy (/Applications or ~/Applications)
+    /// registers it once. After that the user's own choice in the menu is left alone. Copies run from
+    /// anywhere else (a build folder, QStore's test launch) never register themselves.
+    private func enableLoginByDefault() {
+        guard defaults.object(forKey: "loginDefaultApplied") == nil else { return }
+        let path = Bundle.main.bundlePath
+        let installed = path.hasPrefix("/Applications/") || path.hasPrefix(NSHomeDirectory() + "/Applications/")
+        guard installed else { return }
+        if SMAppService.mainApp.status != .enabled { try? SMAppService.mainApp.register() }
+        defaults.set(true, forKey: "loginDefaultApplied")
+        refreshChecks()
+    }
+
     @objc private func toggleLogin() {
+        defaults.set(true, forKey: "loginDefaultApplied")
         do {
             if SMAppService.mainApp.status == .enabled { try SMAppService.mainApp.unregister() }
             else { try SMAppService.mainApp.register() }
