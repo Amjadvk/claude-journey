@@ -1,0 +1,758 @@
+0x2a4c14104 kind=0 <>
+      width: <ind:0x2d04c5660>
+      height: <ind:0x2d04c5660>
+0x2a4c1412c kind=0 <>
+      minimum: Sf
+      maximum: Sf
+      __preferred: Sf
+0x2a4c14160 kind=0 <>
+      value: <ind:0x2d04c5410>
+      timescale: <ind:0x2d04c5408>
+      flags: <>
+      epoch: <ind:0x2d04c5410>
+0x2a4c141a0 kind=0 <>
+      val: <ind:0x2d04c54c0>_A7At
+0x2a4c141bc kind=0 <>
+      _rawValue: So8NSStringC
+0x2a4c141d8 kind=0 <>
+      rawValue: <ind:0x2d04c54c0>
+0x2a4c141f4 kind=0 <>
+      _rawValue: So8NSStringC
+0x2a4c14210 kind=0 <>
+      _rawValue: So8NSStringC
+0x2a4c1422c kind=1 <>
+      desktop: <ind:0x2d04b75b0>
+      dynamicStyle: <>
+      handler: ySi_Sbtc
+      activityState: <ind:0x2d2139140>
+      systemAppearance: <ind:0x2d2139148>
+0x2a4c14278 kind=0 <>
+      appearance: <ind:0x2d04b75c8>
+      date: <ind:0x2d0498e60>
+      location: Sd8latitude_Sd9longitudet
+0x2a4c142ac kind=1 <>
+      desktop: <ind:0x2d04b7528>
+      dynamicStyle: <>
+      handler: ySi_Sbtc
+      timer: <ref12>_p
+      significantTimeChangeTask: ScTyyt<ind:0x2d04c5418>GSg
+      activityState: <ind:0x2d2139140>
+      systemAppearance: <ind:0x2d2139148>
+0x2a4c14310 kind=0 <>
+      appearance: <ind:0x2d04b75c8>
+      date: <ind:0x2d0498e60>
+      location: Sd8latitude_Sd9longitudet
+0x2a4c14344 kind=1 <>
+      isUsingLocationBasedOnTimeZone: Sb
+      lastLocation: Sd8latitude_Sd9longitudet
+      logger: <ind:0x2d04c5f48>
+      queue: So17OS_dispatch_queueC
+      locationManager: So17CLLocationManagerC
+      delegate: <>
+      callbacks: SDy<ind:0x2d0498fb8>ySd8latitude_Sd9longitudet_tScMYccG
+0x2a4c143a8 kind=7 <>
+0x2a4c143b8 kind=0 <>
+      index: Si
+      coordinate: <>
+      separation: Sd
+0x2a4c143ec kind=0 <>
+0x2a4c143fc kind=0 <>
+      altitude: Sd
+      azimuth: Sd
+0x2a4c14424 kind=1 <>
+      id: <ind:0x2d0498fb8>
+      desktop: <ind:0x2d04b7570>
+      dynamicStyle: <>
+      handler: ySi_Sbtc
+      timer: <ref12>_p
+      significantTimeChangeTask: ScTyyt<ind:0x2d04c5418>GSg
+      lastIndexAndDate: <ind:0x2d04c54c0>_<ind:0x2d04c5748><ind:0x2d0498e60>tSg
+      $__lazy_storage_$_logDateFormatter: So15NSDateFormatterCSg
+      activityState: <ind:0x2d2139140>
+      systemAppearance: <ind:0x2d2139148>
+0x2a4c144ac kind=0 <>
+      appearance: <ind:0x2d04b75c8>
+      date: <ind:0x2d0498e60>
+      location: Sd8latitude_Sd9longitudet
+0x2a4c144e0 kind=4 $s21WallpaperExtensionKit0A7TriggerP
+0x2a4c144f0 kind=1 <>
+      device: <ref12>_p
+      metalLayer: So12CAMetalLayerC
+      pixelWidth: Si
+      pixelHeight: Si
+      renderer: <>_p
+      preferredFrameRateRange: <>
+      context: <>
+      displayLink: So18CAMetalDisplayLinkCSg
+      displayLinkActive: Sb
+      snapshotCopyPipeline: <ref12>_pSg
+      latestUpdateState: <>
+0x2a4c14584 kind=0 <>
+      presentationMode: <ind:0x2d2139250>
+      realDeltaTime: Sd
+      movementSpeed: Sd
+      systemAppearance: <ind:0x2d2139148>
+0x2a4c145c4 kind=4 $s21WallpaperExtensionKit05MetalA0C8RendererP
+0x2a4c145d4 kind=2 <>
+      setupFailed: 
+      drawFailed: 
+      snapshotCopySetupFailed: 
+      snapshotFailed: 
+0x2a4c14614 kind=0 <>
+      movementState: <>
+      lastUpdateTime: Sd
+0x2a4c1463c kind=2 <>
+      rampingDown: <ind:0x2d2139258>ySdG
+      rampingUp: <ind:0x2d2139258>ySdG
+      moving: 
+      still: 
+0x2a4c1467c kind=3 <>
+      rampUp: <ind:0x2d04b75d8>_Sd14beginSceneTimet
+      rampDown: <ind:0x2d04b75d8>_Sd14beginSceneTimet
+      paused: 
+      running: 
+0x2a4c146bc kind=5 $s21WallpaperExtensionKit08SCNSceneA8DelegateP
+0x2a4c146cc kind=1 <>
+      destination: <ind:0x2d21392e8>
+      presentationMode: <ind:0x2d2139250>
+      activityState: <ind:0x2d2139140>
+      systemAppearance: <ind:0x2d2139148>
+      scene: So8SCNSceneC
+      usesSceneTimeBase: Sb
+      coordinator: <>_pSg
+      device: <ref12>_p
+      metalLayer: So12CAMetalLayerC
+      renderer: So11SCNRendererC
+      displayLink: So18CAMetalDisplayLinkC
+      sceneTime: Sd
+      presentationTime: SdSg
+      phase: <>
+0x2a4c14784 kind=2 <>
+      couldNotCreateMetalDevice: 
+0x2a4c147a0 kind=1 <>
+0x2a4c147b0 kind=1 <>
+      shuffler: x
+0x2a4c147cc kind=0 <>
+      box: <>yxG
+0x2a4c147e8 kind=0 <>
+      networkMonitor: <ind:0x2d2139328>
+0x2a4c14804 kind=4 $s21WallpaperExtensionKit12ItemShufflerP
+0x2a4c14814 kind=1 <ind:0x2d2139328>
+      _isConstrained: <ind:0x2d04c5a90>ySbG
+      _isExpensive: <ind:0x2d04c5a90>ySbG
+      _isReachable: <ind:0x2d04c5a90>ySbG
+0x2a4c14848 kind=0 <>
+0x2a4c14858 kind=1 <>
+      _key: <>
+      _itemIDs: <>
+      _currentID: <>
+      _dateModified: <>
+      _$backingData: <ref11><>Xj
+      _$observationRegistrar: <ind:0x2d04c5978>
+0x2a4c148b0 kind=0 <>
+0x2a4c148c0 kind=0 <>
+0x2a4c148d0 kind=0 <>
+0x2a4c148e0 kind=1 <>
+      items: Say1T<ind:0x2d2139350>QzG
+      id: SS
+      loader: x
+      trigger: <ind:0x2d2139400>
+      shuffler: q_
+      shuffleOrderStore: <ind:0x2d2139408>Sg
+      cyclingTask: ScTyyt<ind:0x2d04c53d8>_pGSg
+      currentIndex: Si
+      tokens: Say<>yxq__GG
+0x2a4c1495c kind=1 <>
+      contentEndedStream: ScSyytG
+      handler: y1T<ind:0x2d2139350>Qz_1RABQzSbtYaYbScMYcc
+      onRelease: yyYbScMYcc
+0x2a4c14990 kind=0 <>
+      token: <>yxq__GSgXw
+0x2a4c149ac kind=2 <>
+      couldNotOpenOrderStore: 
+      mismatchedItems: 
+0x2a4c149d4 kind=1 <>
+      entries: SDy<>yxq__G<>yxq__GG
+0x2a4c149f0 kind=0 <>
+      descriptorConfiguration: <ind:0x2d0498d08>
+      unorderedItemIDs: ShySSG
+      trigger: <ind:0x2d2139400>
+      shufflerIdentifier: SS
+0x2a4c14a30 kind=0 <>
+      cycler: <>yxq_GSgXw
+0x2a4c14a4c kind=4 $s21WallpaperExtensionKit17ShuffleItemLoaderP
+0x2a4c14a5c kind=0 <>
+0x2a4c14a6c kind=1 <>
+      modelExecutor: <ind:0x2d049ac78>_p
+      modelContainer: <ind:0x2d049ac88>
+0x2a4c14a94 kind=2 <>
+      url: <ind:0x2d0498ca8>
+      inMemory: 
+0x2a4c14abc kind=2 <>
+      notFound: 
+0x2a4c14ad8 kind=2 <ind:0x2d2139400>
+      afterDuration: <ind:0x2d04c5588>
+      onWakeup: 
+      onLogin: 
+      onContentEnd: 
+0x2a4c14b18 kind=2 <>
+0x2a4c14b28 kind=2 <>
+0x2a4c14b38 kind=2 <>
+0x2a4c14b48 kind=2 <>
+      _0: 
+0x2a4c14b64 kind=2 <>
+      afterDuration: 
+      onWakeup: 
+      onLogin: 
+      onContentEnd: 
+0x2a4c14ba4 kind=1 <>
+      currentWallpaper: x
+      containerLayer: So7CALayerC
+      cycler: <ind:0x2d2139448>yq0_q_GSg
+      environment: <>yxq_q0__G
+      cyclerFactory: <ind:0x2d21395c0>yq0_q_G
+      contentChangeRegistrationToken: yXlSg
+      didReachLastItem: yycSg
+0x2a4c14c08 kind=0 <>
+      destination: <ind:0x2d21392e8>
+      activityState: <ind:0x2d2139140>
+      presentationMode: <ind:0x2d2139250>
+0x2a4c14c3c kind=2 <>
+      noItemsToShuffle: 
+0x2a4c14c58 kind=5 $s21WallpaperExtensionKit0A5SceneP
+0x2a4c14c68 kind=1 <>
+      destination: <ind:0x2d21392e8>
+      presentationMode: <ind:0x2d2139250>
+      activityState: <ind:0x2d2139140>
+      systemAppearance: <ind:0x2d2139148>
+      scene: So7SKSceneC
+      coordinator: <ref12>_pSg
+      device: <ref12>_p
+      commandQueue: <ref12>_p
+      metalLayer: So12CAMetalLayerC
+      renderer: So10SKRendererC
+      displayLink: So18CAMetalDisplayLinkC
+      sceneTime: Sd
+      presentationTime: SdSg
+      phase: <>
+0x2a4c14d20 kind=2 <>
+      couldNotCreateMetalDevice: 
+      couldNotCreateCommandQueue: 
+0x2a4c14d48 kind=1 <>
+      hostingLayer: <ind:0x2d049cae0>yxG
+      destination: <ind:0x2d21392e8>
+0x2a4c14d70 kind=0 <>
+0x2a4c14d80 kind=7 <>
+      block: yyScMYccSg
+0x2a4c14d9c kind=0 <>
+      rawValue: x
+0x2a4c14db8 kind=0 <>
+      from: x
+      to: x
+      initialVelocity: x
+      elapsedTime: Sd
+      spring: <ind:0x2d049e140>
+0x2a4c14e04 kind=1 <>
+      destination: <ind:0x2d21392e8>
+      presentationMode: <ind:0x2d2139250>
+      activityState: <ind:0x2d2139140>
+      world: So8VFXWorldC
+      device: <ref12>_p
+      commandQueue: <ref12>_p
+      metalLayer: So12CAMetalLayerC
+      renderer: So11VFXRendererC
+      displayLink: So18CAMetalDisplayLinkC
+      sceneTime: Sd
+      presentationTime: SdSg
+      phase: <>
+0x2a4c14ea4 kind=2 <>
+      couldNotCreateMetalDevice: 
+      couldNotCreateCommandQueue: 
+0x2a4c14ecc kind=0 <>
+      default: <>
+      additionalVariants: Say<>G
+0x2a4c14ef4 kind=2 <>
+      landscape: 
+      portrait: 
+0x2a4c14f1c kind=2 <>
+      resize: 
+      resizeAspectFit: 
+      resizeAspectFill: 
+0x2a4c14f50 kind=0 <>
+      orientation: <>
+      systemAppearance: <ind:0x2d2139148>
+      solarVariantIndex: SiSg
+0x2a4c14f84 kind=0 <>
+      altitude: Sd
+      azimuth: Sd
+0x2a4c14fac kind=0 <>
+      url: <ind:0x2d0498ca8>
+      orientation: <>Sg
+      systemAppearance: <ind:0x2d2139148>Sg
+      solar: <>Sg
+      videoGravity: <>
+0x2a4c14ff8 kind=2 <>
+0x2a4c15008 kind=2 <>
+0x2a4c15018 kind=2 <>
+      landscape: 
+      portrait: 
+0x2a4c15040 kind=2 <>
+      altitude: 
+      azimuth: 
+0x2a4c15068 kind=2 <>
+      url: 
+      orientation: 
+      systemAppearance: 
+      solar: 
+      videoGravity: 
+0x2a4c150b4 kind=2 <>
+      default: 
+      additionalVariants: 
+0x2a4c150dc kind=0 <>
+0x2a4c150ec kind=7 <>
+      layer: So26AVSampleBufferDisplayLayerCSgXw
+0x2a4c15108 kind=1 <>
+      _start: <ind:0x2d04c5740>Sg
+      _elapsedTimeMilliseconds: Sd
+0x2a4c15130 kind=1 <>
+      mediaAnalysisService: So29WallpaperMediaAnalysisServiceC
+      mediaAnalysisServiceTimeout: Sd
+0x2a4c15158 kind=5 $s21WallpaperExtensionKit19VideoPlayerDelegateP
+0x2a4c15168 kind=1 <>
+      originalVideoSample: <ind:0x2d2139688>Sg
+      queue: So17OS_dispatch_queueC
+      items: <>Sg
+      ramp: <ind:0x2d2139690>Sg
+      preroll: Sb
+      firstPrerolledPTS: <ind:0x2d2139648>Sg
+      prerollMinimumTime: Sd
+      stillFrameOriginalPTS: <>
+      sentAnimation: Sb
+      firstSampleConsumed: Sb
+      firstSampleOfNonFirstPlayerItem: Sb
+      multiVideoTimeOffset: <>
+      greatestAdjustedPTS: <>
+      timebase: <ind:0x2d21396c0>
+      rampDownCurrentTSALevel: <>
+      rampDownTargetTSALevel: <>
+      rampUpCurrentTSALevel: <>
+      rampDownStartMovieTime: <>
+      rampUpForCalculations: <ind:0x2d2139690>Sg
+      rampDownForCalculations: <ind:0x2d2139690>Sg
+      startedReadingNextItemDuringSkipRampDownState: Sb
+      firstSampleWaiters: Sayy<ind:0x2d04c53d8>_pSgcG
+      layer: <ind:0x2d21396c8>SgXw
+      rampDownIntervals: <ind:0x2d04b75c0>
+      rampUpIntervals: <ind:0x2d04b75c0>
+      enableDebugFrameChart: Sb
+      enableDebugWriter: Sb
+      lastNonErrorState: <>
+      state: <>
+      goal: <>
+      shouldLoop: Sb
+      delegate: <>_pSgXw
+      loggingID: SS
+0x2a4c15304 kind=2 <>
+      playing: 
+      paused: 
+0x2a4c1532c kind=0 <>
+      items: Say<ind:0x2d21396d8>G
+      current: <ind:0x2d21396d8>
+      currentIndex: Si
+0x2a4c15360 kind=2 <>
+      level15FPS: 
+      level30FPS: 
+      level60FPS: 
+      level120FPS: 
+      level240FPS: 
+0x2a4c153ac kind=2 <>
+      error: <ind:0x2d04c53d8>_p
+      playing: 
+      beginRampingDown: 
+      skipRampDown: 
+      rampingDown: 
+      rampingUp: 
+      pendingStill: 
+      still: 
+      startingStill: 
+      pendingStillWithoutRamp: 
+      stillWithoutRamp: 
+0x2a4c15440 kind=2 <>
+      noPlayerItem: 
+      noReader: 
+      noImage: 
+0x2a4c15474 kind=2 <>
+      sample: <ind:0x2d2139688>
+      waitForNextSample: 
+0x2a4c1549c kind=1 <ind:0x2d21396d8>
+      url: <ind:0x2d0498ca8>
+      asset: So7AVAssetC
+      reader: <ind:0x2d2139708>Sg
+      player: <ind:0x2d2139710>SgXw
+0x2a4c154dc kind=0 <>
+      reader: <ind:0x2d2139708>
+0x2a4c154f8 kind=7 <>
+      sampleBufferDisplayLayerPrimary: So26AVSampleBufferDisplayLayerCSg
+      sampleBufferDisplayLayerFader: So26AVSampleBufferDisplayLayerCSg
+      sampleBufferDisplayLayerStill: So26AVSampleBufferDisplayLayerCSg
+      sampleBufferDisplayLayerStillOriginal: So26AVSampleBufferDisplayLayerCSg
+      layerStillVisible: Sb
+      lastMinUpcomingPTSHostTime: <>
+      enableDebugWriter: Sb
+      enableDebugChart: Sb
+      videoMLEnhancement: <>
+      player: <>
+      videoGravity: <>
+0x2a4c1558c kind=0 <>
+      primary: Sb
+      fader: Sb
+      still: Sb
+0x2a4c155c0 kind=0 <>
+      descriptor: <ind:0x2d04b7580>
+      offsets: Say<ind:0x2d2139648>G
+      rampMovieDuration: <>
+      frameRate: Sd
+      startMovieTime: <>
+      startTimebaseTime: <>
+      timebaseOffsetAfterRamp: <>
+      minDurationToFadeForRampDown: Sd
+      minDurationToFadeForRampUp: Sd
+      animationsKeyframesTimes: SaySo8NSNumberCG
+      animationsKeyframesValues: SaySo8NSNumberCG
+      totalAnimationDuration: Sd
+      animationsWhereToSendFrames: Say<>G
+      lastIndexForFadingTesting: SiSg
+      lastPTSForFading: <ind:0x2d2139648>Sg
+      rampReport: SaySSG
+0x2a4c15690 kind=0 <ind:0x2d2139688>
+      adjustedPTS: <>
+      originalPTS: <>
+      decodeHostTime: <>
+      minUpcomingPTS: <>
+      animationDuration: <ind:0x2d2139648>Sg
+      sampleBuffer: <ind:0x2d2139670>
+      TSAInfo: <>Sg
+      frameOfRamp: Si
+      animationStartTimebaseTime: <ind:0x2d2139648>Sg
+      animationKeyframesTime: SaySo8NSNumberCGSg
+      animationKeyframesValue: SaySo8NSNumberCGSg
+      needPrimaryAVSBDL: Sb
+      removePrimaryAVSBDL: Sb
+      needFaderAVSBDL: Sb
+      removeFaderAVSBDL: Sb
+      needStillAVSBDL: Sb
+      removeStillAVSBDL: Sb
+      sendToPrimaryAVSBDL: Sb
+      sendToFaderAVSBDL: Sb
+      sendToStillAVSBDL: Sb
+0x2a4c15790 kind=0 <>
+      temporalLevelNumber: SiSg
+      isTSA: Sb
+      isSTSA: Sb
+0x2a4c157c4 kind=1 <ind:0x2d2139708>
+      assetReader: So13AVAssetReaderC
+      assetReaderOutput: So19AVAssetReaderOutputC
+      assetTrack: So12AVAssetTrackC
+      decompressionSession: <ind:0x2d2139750>Sg
+      pixelBufferFormatDescription: <ind:0x2d2139758>Sg
+      frameRate: Sd
+      duration: <>
+      greatestPTS: <>
+      enableDebugFrameChart: Sb
+      enableDebugWriter: Sb
+0x2a4c1584c kind=2 <>
+      noAssetReader: 
+      noSampleBuffer: 
+      noPixelBuffer: 
+      noTimeAdjustedSampleBuffer: 
+      noTemporalInfo: 
+0x2a4c15898 kind=0 <>
+      image: <ind:0x2d2139778>
+      sourceVideo: <ind:0x2d0498ca8>
+0x2a4c158c0 kind=1 <>
+      imageCache: <ind:0x2d04b7508>_pSg
+      layer: So7CALayerC
+      player: <>
+      playerLayer: <>
+      isPreview: Sb
+      presentationMode: <ind:0x2d2139250>
+      activityState: <ind:0x2d2139140>
+      systemAppearance: <ind:0x2d2139148>
+      destination: <ind:0x2d21392e8>
+      solarTrigger: <ind:0x2d21397a0>Sg
+      currentSolarVariantIndex: SiSg
+      videos: Say<ind:0x2d2139788>G
+      shouldLoop: Sb
+      initialization: <ind:0x2d04b75b8>
+      playbackEndedStream: ScSyytG
+      playbackEndedContinuation: <ind:0x2d04c5c18>yyt_G
+0x2a4c15990 kind=0 <>
+      videos: Say<ind:0x2d2139788>G
+0x2a4c159ac kind=2 <>
+      videos: 
+0x2a4c159c8 kind=2 <>
+      missingFile: <ind:0x2d0498ca8>
+      noFiles: 
+0x2a4c159f0 kind=1 <>
+      source: <ref12>_pSg
+0x2a4c15a0c kind=4 $s21WallpaperExtensionKit0A0P
+0x2a4c15a1c kind=4 $s21WallpaperExtensionKit09SkippableA0P
+0x2a4c15a2c kind=4 $s21WallpaperExtensionKit08PlayableA0P
+0x2a4c15a3c kind=2 <ind:0x2d2139140>
+      active: 
+      suspended: 
+0x2a4c15a64 kind=2 <>
+0x2a4c15a74 kind=2 <>
+0x2a4c15a84 kind=2 <>
+      active: 
+      suspended: 
+0x2a4c15aac kind=0 <>
+      descriptor: <ind:0x2d21397d8>
+      destination: <ind:0x2d21392e8>
+      presentationMode: <ind:0x2d2139250>
+      activityState: <ind:0x2d2139140>
+0x2a4c15aec kind=0 <>
+      descriptor: <ind:0x2d21397d8>
+      cacheDirectory: <ind:0x2d0498ca8>Sg
+      destination: <ind:0x2d21392e8>
+      isPreview: Sb
+      presentationMode: <ind:0x2d2139250>
+      activityState: <ind:0x2d2139140>
+      systemAppearance: <ind:0x2d2139148>
+      debugBackgrounds: Sb
+0x2a4c15b5c kind=0 <ind:0x2d21397d8>
+      files: Say<ind:0x2d0498ca8>G
+      configuration: <ind:0x2d0498d08>
+      optionValues: <ind:0x2d04b7650>Sg
+0x2a4c15b90 kind=0 <ind:0x2d21392e8>
+      size: <>
+      colorSpace: <ind:0x2d21392b0>
+      scaleFactor: <ind:0x2d04c5660>
+      directDisplayID: <ind:0x2d04c54c0>Sg
+0x2a4c15bd0 kind=2 <>
+      size: 
+      colorSpace: 
+      scaleFactor: 
+      directDisplayID: 
+0x2a4c15c10 kind=2 <>
+      metalDeviceNotFound: 
+0x2a4c15c2c kind=4 $s21WallpaperExtensionKit0aB0P
+0x2a4c15c3c kind=4 $s21WallpaperExtensionKit0aB16SettingsProviderP
+0x2a4c15c4c kind=4 $s21WallpaperExtensionKit0aB20ChoiceRequestHandlerP
+0x2a4c15c5c kind=4 $s21WallpaperExtensionKit0aB15DownloadHandlerP
+0x2a4c15c6c kind=4 $s21WallpaperExtensionKit0aB13StoreObserverP
+0x2a4c15c7c kind=4 $s21WallpaperExtensionKit0aB8MigratorP
+0x2a4c15c8c kind=4 $s21WallpaperExtensionKit0aB12DebugHandlerP
+0x2a4c15c9c kind=1 <>
+      queue: So24OS_dispatch_queue_serialC
+      appExtension: <>_p
+      exportedObject: <>
+      activeWallpapers: SDy<ind:0x2d2139808><>G
+      settingsViewModelObserverTask: ScTyyt<ind:0x2d04c5418>GSg
+      messageStream: ScSy<>G
+      messageStreamContinuation: <ind:0x2d04c5c18>y<>_G
+0x2a4c15d00 kind=7 <>
+      controller: <>Sg
+      xpcConnection: So15NSXPCConnectionCSg
+0x2a4c15d28 kind=2 <>
+      acquire: <ind:0x2d2139808>2id_<ind:0x2d2139830>7requesty<ind:0x2d2139838>Sg_<ind:0x2d04c53d8>_pSgtYbc5replyt
+      invalidate: <ind:0x2d2139808>2id_y<ind:0x2d04c53d8>_pSgYbc5replyt
+      update: <ind:0x2d2139808>2id_<ind:0x2d2139840>7requesty<ind:0x2d04c53d8>_pSgYbc5replyt
+      snapshot: <ind:0x2d2139808>2id_y<ind:0x2d2139848>Sg_<ind:0x2d04c53d8>_pSgtYbc5replyt
+      provideSettingsViewModels: Shy<ind:0x2d04b7640>G12contentTypes_y<ind:0x2d04b7658>Sg_<ind:0x2d04c53d8>_pSgtYbc5replyt
+      addChoiceRequest: <ind:0x2d04b7618>_<ind:0x2d2139820>Sg17onBehalfOfProcessy<ind:0x2d04b7660>Sg_<ind:0x2d04c53d8>_pSgtYbc5replyt
+      removeChoiceRequest: <ind:0x2d04b7618>_y<ind:0x2d04c53d8>_pSgYbc5replyt
+      invokeContextMenuAction: <ind:0x2d04b7688>10menuItemID_<ind:0x2d04b7608>05groupbC0y<ind:0x2d04c53d8>_pSgYbc5replyt
+      retrieveIsChoiceDownloaded: <ind:0x2d04b7668>8choiceID_ySbSg_<ind:0x2d04c53d8>_pSgtYbc5replyt
+      download: <ind:0x2d04b7668>8choiceID_So10NSProgressC8progressy<ind:0x2d04c53d8>_pSgYbc5replyt
+      removeDownload: <ind:0x2d04b7668>8choiceID_y<ind:0x2d04c53d8>_pSgYbc5replyt
+      cancelDownload: <ind:0x2d04b7668>8choiceID_y<ind:0x2d04c53d8>_pSgYbc5replyt
+      pauseDownload: <ind:0x2d04b7668>8choiceID_y<ind:0x2d04c53d8>_pSgYbc5replyt
+      resumeDownload: <ind:0x2d04b7668>8choiceID_y<ind:0x2d04c53d8>_pSgYbc5replyt
+      selectedChoicesDidChange: Say<ind:0x2d04b7668>G9choiceIDs_y<ind:0x2d04c53d8>_pSgYbc5replyt
+      migrateSelectedChoice: <ind:0x2d04b7668>9choiceIDs_yAASg_<ind:0x2d04c53d8>_pSgtYbc5replyt
+      migrate: <ind:0x2d04b7638>4from_AA2toy<ind:0x2d04c53d8>_pSgYbc5replyt
+      handleDebugRequest: <ind:0x2d04b7600>7request_y<ind:0x2d04b7620>Sg_<ind:0x2d04c53d8>_pSgtYbc5replyt
+      skipShuffledContent: <ind:0x2d2139808>2id_y<ind:0x2d04c53d8>_pSgYbc5replyt
+      canSkipShuffledContent: <ind:0x2d2139808>2id_ySb_<ind:0x2d04c53d8>_pSgtYbc5replyt
+      handleNotification: <ind:0x2d2139890>5named_y<ind:0x2d04c53d8>_pSgYbc5replyt
+0x2a4c15e34 kind=0 <>
+      wallpaper: <ind:0x2d2139248>_p
+      destination: <ind:0x2d21392e8>
+      descriptor: <ind:0x2d21397d8>
+      cacheDirectory: <ind:0x2d0498ca8>Sg
+      remoteContext: <ind:0x2d2139898>
+      presentationMode: <ind:0x2d2139250>
+      activityState: <ind:0x2d2139140>
+      systemAppearance: <ind:0x2d2139148>
+      debugBackgrounds: Sb
+0x2a4c15eb0 kind=0 <>
+      controller: <>
+      exportedObject: <>
+0x2a4c15ed8 kind=0 <>
+      continuation: <ind:0x2d04c5c18>y<>_G
+0x2a4c15ef4 kind=0 <>
+      identity: <ind:0x2d0497a38>
+0x2a4c15f10 kind=0 <>
+0x2a4c15f20 kind=0 <>
+      query: <ind:0x2d0497a58>
+0x2a4c15f3c kind=0 <>
+      results: <ind:0x2d0497a50>
+0x2a4c15f58 kind=2 <>
+      extensionNotFound: 
+      connectionError: 
+      invalidError: 
+      timedout: 
+      removeDownloadNotImplemented: 
+0x2a4c15fa4 kind=5 $s21WallpaperExtensionKit0aB13ProxyDelegateP
+0x2a4c15fb4 kind=1 <>
+      $defaultActor: BD
+      identity: <ind:0x2d0497a38>
+      connectionState: <>
+      darwinObserver: <ind:0x2d04b75d0>
+      pendingDisconnectionTask: ScTyyt<ind:0x2d04c5418>GSg
+      delegate: <>_pSgXw
+      activeWallpaperProxies: <ind:0x2d04b7590>y<ind:0x2d2139808><ind:0x2d21398f0>G
+      activeRequests: Si
+      messageStream: ScSy<>G
+      messageStreamContinuation: <ind:0x2d04c5c18>y<>_G
+0x2a4c1603c kind=7 <>
+      extensionProxy: <>
+      extensionProcess: <ind:0x2d0497a28>
+      extensionConnection: So15NSXPCConnectionC
+0x2a4c16070 kind=3 <>
+      connecting: ScTy<><ind:0x2d04c53d8>_pG
+      connected: <>
+      none: 
+0x2a4c160a4 kind=2 <>
+      ping: <ind:0x2d2139808>2id_t
+      updateSettingsViewModels: <ind:0x2d04b7658>_y<ind:0x2d04c53d8>_pSgYbc5replyt
+      requestReadOnlyAccess: <ind:0x2d0498ca8>3url_ySo26NSSecurityScopedURLWrapperCSg_<ind:0x2d04c53d8>_pSgtYbc5replyt
+      invalidateSnapshots: y<ind:0x2d04c53d8>_pSgYbc5reply_t
+0x2a4c160e4 kind=0 <>
+      continuation: <ind:0x2d04c5c18>y<>_G
+0x2a4c16100 kind=0 <ind:0x2d2139898>
+      context: So9CAContextC
+0x2a4c1611c kind=2 <>
+      failedCAContextCreate: 
+0x2a4c16138 kind=0 <>
+      remoteContextID: <ind:0x2d04c54c0>
+0x2a4c16154 kind=6 $s21WallpaperExtensionKit0aB11XPCProtocolP
+0x2a4c16164 kind=6 $s21WallpaperExtensionKit0aB16ProxyXPCProtocolP
+0x2a4c16174 kind=7 <>
+      box: <ind:0x2d21399d8>y<ind:0x2d04b7600>G
+0x2a4c16190 kind=7 <>
+      box: <ind:0x2d21399d8>y<ind:0x2d04b7620>G
+0x2a4c161ac kind=7 <>
+      box: <ind:0x2d21399d8>y<ind:0x2d2139808>G
+0x2a4c161c8 kind=7 <>
+      box: <ind:0x2d21399d8>y<ind:0x2d2139820>G
+0x2a4c161e4 kind=7 <>
+      rawValue: <ind:0x2d2139240>
+0x2a4c16200 kind=7 <>
+      box: <ind:0x2d21399d8>y<ind:0x2d04b7618>G
+0x2a4c1621c kind=7 <>
+      box: <ind:0x2d21399d8>y<ind:0x2d04b7668>G
+0x2a4c16238 kind=7 <>
+      box: <ind:0x2d21399d8>ySay<ind:0x2d04b7668>GG
+0x2a4c16254 kind=7 <>
+      box: <ind:0x2d21399d8>y<ind:0x2d04b7660>G
+0x2a4c16270 kind=7 <>
+      box: <ind:0x2d21399d8>yShy<ind:0x2d04b7640>GG
+0x2a4c1628c kind=7 <>
+      box: <ind:0x2d21399d8>y<ind:0x2d04b7658>G
+0x2a4c162a8 kind=7 <>
+      box: <ind:0x2d21399d8>y<ind:0x2d04b7638>G
+0x2a4c162c4 kind=7 <>
+      box: <ind:0x2d21399d8>y<ind:0x2d04c54c0>G
+0x2a4c162e0 kind=7 <>
+      rawValue: <>
+0x2a4c162fc kind=7 <>
+      box: <ind:0x2d21399d8>y<ind:0x2d2139840>G
+0x2a4c16318 kind=0 <>
+      configuration: <ind:0x2d0498d08>
+      optionValues: <ind:0x2d04b7650>Sg
+      destination: <ind:0x2d21392e8>
+      presentationMode: <ind:0x2d2139250>
+      activityState: <ind:0x2d2139140>
+      systemAppearance: <ind:0x2d2139148>
+      debugBackgrounds: Sb
+      isPreview: Sb
+0x2a4c16388 kind=2 <>
+      noWallpaperFoundForID: <>
+      settingsProviderNotSupported: 
+      downloadHandlerNotSupported: 
+      storeUpdateHandlerNotSupported: 
+      migrationHandlerNotSupported: 
+      debugHandlerNotSupported: 
+      choiceRequestHandlerNotSupported: 
+      skippingNotSupported: 
+0x2a4c163f8 kind=2 <>
+      configuration: 
+      optionValues: 
+      destination: 
+      presentationMode: 
+      activityState: 
+      systemAppearance: 
+      debugBackgrounds: 
+      isPreview: 
+0x2a4c16468 kind=4 $s21WallpaperExtensionKit0A4HostP
+0x2a4c16478 kind=0 <>
+      wrapper: So26NSSecurityScopedURLWrapperC
+0x2a4c16494 kind=4 $s21WallpaperExtensionKit0A9HostProxyP
+0x2a4c164a4 kind=0 <>
+      hostedWallpaperID: <ind:0x2d2139808>
+      hostingController: <>
+0x2a4c164cc kind=0 <ind:0x2d2139808>
+      id: <ind:0x2d0498fb8>
+0x2a4c164e8 kind=2 <>
+      id: 
+0x2a4c16504 kind=2 <ind:0x2d2139250>
+      default: 
+      locked: 
+      idle: 
+0x2a4c16538 kind=2 <>
+0x2a4c16548 kind=2 <>
+0x2a4c16558 kind=2 <>
+0x2a4c16568 kind=2 <>
+      default: 
+      locked: 
+      idle: 
+0x2a4c1659c kind=1 <>
+      id: <ind:0x2d2139808>
+      remoteContext: <ind:0x2d21399f8>Sg
+      $__lazy_storage_$_layer: So7CALayerCSg
+      wallpaperExtension: <>
+      host: <ind:0x2d2139a00>_p
+      descriptor: <ind:0x2d21397d8>
+      destination: <ind:0x2d21392e8>
+      presentationMode: <ind:0x2d2139250>
+      activityState: <ind:0x2d2139140>
+0x2a4c16618 kind=2 <>
+      cannotRenderThumbnail: 
+      cannotCreateWriteDestination: 
+      cannotFinalizeWrite: 
+0x2a4c1664c kind=2 <>
+      unsupported: 
+0x2a4c16668 kind=0 <ind:0x2d2139240>
+      surface: <ind:0x2d2139a20>
+0x2a4c16684 kind=2 <ind:0x2d2139148>
+      light: 
+      dark: 
+0x2a4c166ac kind=2 <>
+0x2a4c166bc kind=2 <>
+0x2a4c166cc kind=2 <>
+      light: 
+      dark: 
+0x2a4c166f4 kind=0 <ind:0x2d2139840>
+      presentationMode: <ind:0x2d2139250>
+      activityState: <ind:0x2d2139140>
+      systemAppearance: <ind:0x2d2139148>
+      destination: <ind:0x2d21392e8>
+      debugBackgrounds: Sb
+0x2a4c16740 kind=2 <>
+      presentationMode: 
+      activityState: 
+      systemAppearance: 
+      destination: 
+      debugBackgrounds: 

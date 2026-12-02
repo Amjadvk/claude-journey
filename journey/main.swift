@@ -1,0 +1,473 @@
+// Claude Journey — live wallpaper host. One borderless, click-through window per screen at desktop
+// level. Rendering stops whenever the desktop is covered, the screen sleeps or the session locks.
+import Cocoa
+import Metal
+import ServiceManagement
+import Carbon.HIToolbox
+
+final class WallpaperWindow: NSWindow {
+    override var canBecomeKey: Bool { false }
+    override var canBecomeMain: Bool { false }
+}
+
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+    private var windows: [NSWindow] = []
+    private var views: [JourneyView] = []
+    private var engine: Engine?
+    private var statusItem: NSStatusItem!
+    private var userPaused = false
+    private var systemPaused = false
+    private let defaults = UserDefaults.standard
+
+    private var quality: Quality {
+        get { Quality(rawValue: defaults.string(forKey: "quality") ?? "") ?? .med }
+        set { defaults.set(newValue.rawValue, forKey: "quality") }
+    }
+    private var fps: Int {
+        get { let v = defaults.integer(forKey: "fps"); return v == 0 ? 60 : v }
+        set { defaults.set(newValue, forKey: "fps") }
+    }
+    private func flag(_ key: String, _ def: Bool) -> Bool { defaults.object(forKey: key) == nil ? def : defaults.bool(forKey: key) }
+    private var captions: Bool { get { flag("captions", true) } set { defaults.set(newValue, forKey: "captions") } }
+    private var followClock: Bool { get { flag("followClock", true) } set { defaults.set(newValue, forKey: "followClock") } }
+    private var extendScreens: Bool { get { flag("extendScreens", true) } set { defaults.set(newValue, forKey: "extendScreens") } }
+    private var sound: Bool { get { flag("sound", false) } set { defaults.set(newValue, forKey: "sound") } }
+    /// show the live journey when the Mac locks or sits idle (see LockScreen.swift)
+    private var lockScreen: Bool { get { flag("lockScreen", false) } set { defaults.set(newValue, forKey: "lockScreen") } }
+    /// ambient sound volume, slider position 0…1 (0.7 = the calibrated level)
+    private var soundVolume: Float {
+        get { defaults.object(forKey: "soundVolume") == nil ? 0.7 : defaults.float(forKey: "soundVolume") }
+        set { defaults.set(newValue, forKey: "soundVolume") }
+    }
+    private var volumeSlider: NSSlider?
+    private var presenceTimer: Timer?
+    private var onTopTick = 0
+
+    /// seconds spent at each place
+    private var pace: Double {
+        get { let v = defaults.double(forKey: "pace"); return v == 0 ? 15 * 60 : v }
+        set { defaults.set(newValue, forKey: "pace") }
+    }
+
+    func applicationDidFinishLaunching(_ note: Notification) {
+        buildStatusItem()
+        buildWindows()
+        NotificationCenter.default.addObserver(self, selector: #selector(screensChanged),
+            name: NSApplication.didChangeScreenParametersNotification, object: nil)
+        let ws = NSWorkspace.shared.notificationCenter
+        for (name, sel) in [
+            (NSWorkspace.screensDidSleepNotification, #selector(sysSleep)),
+            (NSWorkspace.screensDidWakeNotification, #selector(sysWake)),
+            (NSWorkspace.sessionDidResignActiveNotification, #selector(sysSleep)),
+            (NSWorkspace.sessionDidBecomeActiveNotification, #selector(sysWake)),
+            (NSWorkspace.willSleepNotification, #selector(sysSleep)),
+            (NSWorkspace.didWakeNotification, #selector(sysWake)),
+        ] { ws.addObserver(self, selector: sel, name: name, object: nil) }
+        // how long since the last keyboard/mouse input: Claude dozes off when you're away
+        presenceTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            guard let any = CGEventType(rawValue: ~0) else { return }
+            self?.engine?.world.idleSeconds = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: any)
+            // stay in front of any other wallpaper app's window (checked every few seconds; cheap)
+            guard let self else { return }
+            self.onTopTick += 1
+            if self.onTopTick % 3 == 0 { self.keepOnTop() }
+        }
+        ws.addObserver(self, selector: #selector(spaceChanged), name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
+        registerLockHotKey()
+        // keep the lock screen ours across restarts / macOS resets (checked once, a little after login)
+        if lockScreen {
+            DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 8) { LockScreen.reapplyIfNeeded() }
+        }
+    }
+
+    // MARK: windows
+
+    private func applyPace(_ e: Engine) {
+        e.journey.stay = ProcessInfo.processInfo.environment["JOURNEY_STAY"].flatMap(Double.init) ?? pace
+        e.journey.travel = ProcessInfo.processInfo.environment["JOURNEY_TRAVEL"].flatMap(Double.init) ?? (pace < 120 ? 40 : 75)
+    }
+
+    private func buildWindows() {
+        windows.forEach { NotificationCenter.default.removeObserver(self, name: NSWindow.didChangeOcclusionStateNotification, object: $0); $0.orderOut(nil) }
+        windows.removeAll(); views.removeAll()
+        guard let dev = MTLCreateSystemDefaultDevice() else { return }
+        if engine == nil || engine!.quality != quality {
+            let keep = engine?.journey.index ?? defaults.integer(forKey: "place")
+            do { engine = try Engine(device: dev, quality: quality) } catch { NSLog("Journey: \(error)"); return }
+            engine?.journey.force(index: keep, travel: nil)
+            engine?.journey.arriveHandlers.append { [weak self] i in
+                self?.defaults.set(i, forKey: "place")
+            }
+        }
+        guard let engine else { return }
+        applyPace(engine)
+        applySettings(engine)
+        for screen in NSScreen.screens {
+            let win = WallpaperWindow(contentRect: screen.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+            win.setFrame(screen.frame, display: false)
+            win.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopWindow)))
+            win.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenNone]
+            win.ignoresMouseEvents = true
+            win.isOpaque = true
+            win.hasShadow = false
+            win.backgroundColor = NSColor(srgbRed: 0.08, green: 0.06, blue: 0.1, alpha: 1)
+            win.isReleasedWhenClosed = false
+            guard let v = makeView(for: screen) else { continue }
+            v.autoresizingMask = [.width, .height]
+            win.contentView = v
+            win.orderFrontRegardless()
+            v.updateDrawableSize()
+            NotificationCenter.default.addObserver(self, selector: #selector(occlusionChanged(_:)),
+                name: NSWindow.didChangeOcclusionStateNotification, object: win)
+            windows.append(win)
+            views.append(v)
+        }
+        applyPause()
+        keepOnTop()
+    }
+
+    /// Other live-wallpaper apps (Wallspace and the like) park a full-screen window at desktop level too, and
+    /// whichever app starts last after a restart ends up in front. This keeps ours the front-most wallpaper:
+    /// it matches the level of any such window (never reaching the desktop icons) and re-orders to the front.
+    /// Only windows that cover most of a screen count, so desktop widgets and icons are left alone.
+    private func keepOnTop() {
+        guard !windows.isEmpty,
+              let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] else { return }
+        let base = Int(CGWindowLevelForKey(.desktopWindow)), cap = Int(CGWindowLevelForKey(.desktopIconWindow)) - 1
+        let me = Int(getpid())
+        let minArea = (NSScreen.screens.map { $0.frame.width * $0.frame.height }.min() ?? 0) * 0.5
+        var level = base
+        var rivals: [(index: Int, layer: Int)] = []
+        var ourLast = -1
+        for (i, w) in list.enumerated() {
+            guard let layer = w[kCGWindowLayer as String] as? Int, layer >= base, layer <= cap else { continue }
+            if (w[kCGWindowOwnerPID as String] as? Int) == me { ourLast = i; continue }
+            guard let b = w[kCGWindowBounds as String] as? [String: Any],
+                  let bw = b["Width"] as? CGFloat, let bh = b["Height"] as? CGFloat, bw * bh >= minArea,
+                  (w[kCGWindowAlpha as String] as? Double ?? 1) > 0.01 else { continue }
+            rivals.append((i, layer))
+            level = max(level, layer)
+        }
+        var raise = false
+        for w in windows where w.level.rawValue != level { w.level = NSWindow.Level(rawValue: level); raise = true }
+        // the list runs front to back: a rival at our level listed before one of ours is covering it
+        if rivals.contains(where: { $0.layer == level && $0.index < ourLast }) { raise = true }
+        if raise { windows.forEach { $0.orderFrontRegardless() } }
+    }
+
+    /// One screen's view of the shared journey (desktop windows and the lock-screen overlay both use this).
+    private func makeView(for screen: NSScreen) -> JourneyView? {
+        guard let engine else { return nil }
+        let v = JourneyView(frame: NSRect(origin: .zero, size: screen.frame.size), engine: engine, fps: fps)
+        // other screens look further around the same world (one Claude, a wider view), drawn a
+        // little softer so two big screens still hold 60 fps
+        if let main = NSScreen.screens.first, screen != main {
+            v.primary = false
+            if extendScreens {
+                v.screens = V2(Float((screen.frame.midX - main.frame.midX) / main.frame.width),
+                               Float((screen.frame.midY - main.frame.midY) / main.frame.height))
+            }
+            v.renderScale *= 0.7
+        }
+        return v
+    }
+
+    @objc private func screensChanged() {
+        NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(rebuild), object: nil)
+        perform(#selector(rebuild), with: nil, afterDelay: 0.6)
+    }
+    @objc private func rebuild() { buildWindows() }
+    @objc private func spaceChanged() { keepOnTop() }
+
+    // MARK: pause
+
+    @objc private func sysSleep() { systemPaused = true; applyPause(); engine?.ambience?.pause() }
+    @objc private func sysWake() {
+        systemPaused = false; applyPause()
+        engine?.world.cameBack()
+        engine?.ambience?.resume()
+        keepOnTop()
+    }
+
+    private func applySettings(_ e: Engine) {
+        e.captionsOn = captions
+        e.world.followClock = followClock
+        if sound {
+            if e.ambience == nil { e.ambience = Ambience() }
+            e.ambience?.volume = soundVolume
+            e.ambience?.setEnabled(true)
+        } else {
+            e.ambience?.setEnabled(false)
+            e.ambience = nil
+        }
+    }
+    @objc private func occlusionChanged(_ n: Notification) { applyPause() }
+
+    private func applyPause() {
+        var anyRunning = false
+        for (w, v) in zip(windows, views) {
+            let visible = w.occlusionState.contains(.visible)
+            let paused = userPaused || systemPaused || !visible
+            if v.isPaused != paused { v.isPaused = paused }
+            anyRunning = anyRunning || !paused
+        }
+        if !anyRunning { engine?.resume() }
+        pauseItem?.title = userPaused ? "Resume Animation" : "Pause Animation"
+    }
+
+    // MARK: menu
+
+    private var pauseItem: NSMenuItem?
+    private var nowItem: NSMenuItem?
+    private var qualityItems: [NSMenuItem] = []
+    private var fpsItems: [NSMenuItem] = []
+    private var paceItems: [NSMenuItem] = []
+    private var loginItem: NSMenuItem?
+    private var lockItem: NSMenuItem?
+    private var lockNowItem: NSMenuItem?
+    private var placesMenu = NSMenu()
+    private var captionItem, soundItem: NSMenuItem?
+    private var lightItems: [NSMenuItem] = []
+    private var screenItems: [NSMenuItem] = []
+
+    private func buildStatusItem() {
+        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        statusItem.button?.image = NSImage(systemSymbolName: "sparkles", accessibilityDescription: "Claude Journey")
+        let menu = NSMenu()
+        menu.delegate = self
+        let title = NSMenuItem(title: "Claude Journey", action: nil, keyEquivalent: "")
+        title.isEnabled = false
+        menu.addItem(title)
+        let now = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+        now.isEnabled = false
+        menu.addItem(now); nowItem = now
+        let go = NSMenuItem(title: "Travel to the Next Place", action: #selector(travelNow), keyEquivalent: "n")
+        go.target = self; menu.addItem(go)
+        let pl = NSMenuItem(title: "Go To", action: nil, keyEquivalent: ""); pl.submenu = placesMenu; menu.addItem(pl)
+        menu.addItem(.separator())
+
+        let lMenu = NSMenu()
+        for (label, on) in [("Follow My Clock", true), ("Always Evening", false)] {
+            let it = NSMenuItem(title: label, action: #selector(setLighting(_:)), keyEquivalent: "")
+            it.target = self; it.representedObject = on
+            lMenu.addItem(it); lightItems.append(it)
+        }
+        let li0 = NSMenuItem(title: "Lighting", action: nil, keyEquivalent: ""); li0.submenu = lMenu; menu.addItem(li0)
+        let ci = NSMenuItem(title: "Show Place Names", action: #selector(toggleCaptions), keyEquivalent: "")
+        ci.target = self; menu.addItem(ci); captionItem = ci
+        let si = NSMenuItem(title: "Ambient Sound", action: #selector(toggleSound), keyEquivalent: "")
+        si.target = self; menu.addItem(si); soundItem = si
+        // volume slider, shown right under the sound switch
+        let vView = NSView(frame: NSRect(x: 0, y: 0, width: 240, height: 28))
+        let vLabel = NSTextField(labelWithString: "Volume")
+        vLabel.font = NSFont.menuFont(ofSize: 0); vLabel.textColor = .secondaryLabelColor
+        vLabel.frame = NSRect(x: 22, y: 6, width: 56, height: 16)
+        let slider = NSSlider(value: Double(soundVolume), minValue: 0, maxValue: 1, target: self, action: #selector(volumeChanged(_:)))
+        slider.frame = NSRect(x: 78, y: 4, width: 146, height: 20)
+        slider.isContinuous = true; slider.controlSize = .small
+        vView.addSubview(vLabel); vView.addSubview(slider)
+        let vi = NSMenuItem(); vi.view = vView; menu.addItem(vi)
+        volumeSlider = slider
+        let sMenu = NSMenu()
+        for (label, on) in [("Extend the View", true), ("Same View", false)] {
+            let it = NSMenuItem(title: label, action: #selector(setScreens(_:)), keyEquivalent: "")
+            it.target = self; it.representedObject = on
+            sMenu.addItem(it); screenItems.append(it)
+        }
+        let so = NSMenuItem(title: "Other Screens", action: nil, keyEquivalent: ""); so.submenu = sMenu; menu.addItem(so)
+        menu.addItem(.separator())
+
+        let pMenu = NSMenu()
+        for (label, secs) in [("Slow (an hour in each place)", 3600.0), ("Normal (15 minutes)", 900.0), ("Quick (3 minutes)", 180.0), ("Demo (40 seconds)", 40.0)] {
+            let it = NSMenuItem(title: label, action: #selector(setPace(_:)), keyEquivalent: "")
+            it.target = self; it.representedObject = secs
+            pMenu.addItem(it); paceItems.append(it)
+        }
+        let pi0 = NSMenuItem(title: "Journey Pace", action: nil, keyEquivalent: ""); pi0.submenu = pMenu; menu.addItem(pi0)
+
+        let pi = NSMenuItem(title: "Pause Animation", action: #selector(togglePause), keyEquivalent: "p")
+        pi.target = self; menu.addItem(pi); pauseItem = pi
+
+        let qMenu = NSMenu()
+        for (label, q) in [("Battery saver", Quality.low), ("Balanced", .med), ("Best (native 4K)", .high)] {
+            let it = NSMenuItem(title: label, action: #selector(setQuality(_:)), keyEquivalent: "")
+            it.target = self; it.representedObject = q.rawValue
+            qMenu.addItem(it); qualityItems.append(it)
+        }
+        let qi = NSMenuItem(title: "Quality", action: nil, keyEquivalent: ""); qi.submenu = qMenu; menu.addItem(qi)
+
+        let fMenu = NSMenu()
+        for f in [30, 60] {
+            let it = NSMenuItem(title: "\(f) fps", action: #selector(setFPS(_:)), keyEquivalent: "")
+            it.target = self; it.representedObject = f
+            fMenu.addItem(it); fpsItems.append(it)
+        }
+        let fi = NSMenuItem(title: "Frame Rate", action: nil, keyEquivalent: ""); fi.submenu = fMenu; menu.addItem(fi)
+
+        let lk = NSMenuItem(title: "Use on Lock Screen", action: #selector(toggleLockScreen), keyEquivalent: "")
+        lk.target = self; lk.toolTip = "Shows the live journey when your Mac locks or sits idle (the screen-saver slot)."
+        menu.addItem(lk); lockItem = lk
+        let ln = NSMenuItem(title: "Lock with Claude Journey", action: #selector(lockNow), keyEquivalent: "j")
+        ln.keyEquivalentModifierMask = [.control, .command]
+        ln.target = self; ln.toolTip = "Locks the Mac by starting the screen saver, so the live journey plays while it's locked. Works from anywhere with ⌃⌘J."
+        menu.addItem(ln); lockNowItem = ln
+
+        let li = NSMenuItem(title: "Open at Login", action: #selector(toggleLogin), keyEquivalent: "")
+        li.target = self; menu.addItem(li); loginItem = li
+
+        menu.addItem(.separator())
+        menu.addItem(NSMenuItem(title: "Quit Claude Journey", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+        statusItem.menu = menu
+        refreshChecks()
+    }
+
+    func menuWillOpen(_ menu: NSMenu) { refreshChecks() }
+
+    private func refreshChecks() {
+        if let e = engine {
+            nowItem?.title = e.journey.travelP != nil ? "Travelling to \(e.nextName)…" : "Now: \(e.currentName)"
+            placesMenu.removeAllItems()
+            for (i, s) in e.stops.enumerated() {
+                let it = NSMenuItem(title: s.name, action: #selector(goTo(_:)), keyEquivalent: "")
+                it.target = self; it.tag = i
+                it.state = i == e.journey.index ? .on : .off
+                placesMenu.addItem(it)
+            }
+        }
+        captionItem?.state = captions ? .on : .off
+        soundItem?.state = sound ? .on : .off
+        volumeSlider?.isEnabled = sound
+        volumeSlider?.doubleValue = Double(soundVolume)
+        lightItems.forEach { $0.state = ($0.representedObject as? Bool) == followClock ? .on : .off }
+        screenItems.forEach { $0.state = ($0.representedObject as? Bool) == extendScreens ? .on : .off }
+        qualityItems.forEach { $0.state = ($0.representedObject as? String) == quality.rawValue ? .on : .off }
+        fpsItems.forEach { $0.state = ($0.representedObject as? Int) == fps ? .on : .off }
+        paceItems.forEach { $0.state = ($0.representedObject as? Double) == pace ? .on : .off }
+        loginItem?.state = SMAppService.mainApp.status == .enabled ? .on : .off
+        lockItem?.state = lockScreen ? .on : .off
+        lockItem?.isHidden = !LockScreen.available
+        lockNowItem?.isHidden = !(LockScreen.available && lockScreen)
+    }
+
+    @objc private func travelNow() { engine?.journey.travelNow() }
+    @objc private func goTo(_ s: NSMenuItem) { engine?.journey.go(to: s.tag) }
+    @objc private func setLighting(_ s: NSMenuItem) {
+        followClock = s.representedObject as! Bool
+        if let e = engine { applySettings(e) }; refreshChecks()
+    }
+    @objc private func toggleCaptions() { captions.toggle(); if let e = engine { applySettings(e) }; refreshChecks() }
+    @objc private func volumeChanged(_ s: NSSlider) {
+        soundVolume = Float(s.doubleValue)
+        engine?.ambience?.volume = soundVolume
+    }
+    @objc private func toggleSound() { sound.toggle(); if let e = engine { applySettings(e) }; refreshChecks() }
+    @objc private func setScreens(_ s: NSMenuItem) {
+        extendScreens = s.representedObject as! Bool
+        refreshChecks(); buildWindows()
+    }
+    @objc private func togglePause() { userPaused.toggle(); applyPause() }
+    @objc private func setPace(_ s: NSMenuItem) {
+        pace = s.representedObject as! Double
+        if let e = engine { applyPace(e) }
+        refreshChecks()
+    }
+    @objc private func setQuality(_ s: NSMenuItem) {
+        quality = Quality(rawValue: s.representedObject as! String) ?? .med
+        refreshChecks(); buildWindows()
+    }
+    @objc private func setFPS(_ s: NSMenuItem) {
+        fps = s.representedObject as! Int
+        refreshChecks(); views.forEach { $0.preferredFramesPerSecond = fps }
+    }
+    @objc private func toggleLockScreen() {
+        let turnOn = !lockScreen
+        lockItem?.isEnabled = false
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            var failure: Error?
+            do { if turnOn { try LockScreen.enable() } else { try LockScreen.disable() } } catch { failure = error }
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.lockItem?.isEnabled = true
+                if let failure {
+                    let a = NSAlert()
+                    a.messageText = turnOn ? "Couldn't turn on the lock screen" : "Couldn't restore the screen saver"
+                    a.informativeText = "\(failure)"
+                    a.runModal()
+                } else { self.lockScreen = turnOn }
+                self.refreshChecks()
+            }
+        }
+    }
+    /// A normal lock (Ctrl+Cmd+Q) skips the screen saver and turns the screen off after a few seconds, so the
+    /// journey never shows. Starting the screen saver locks the Mac too, and the journey plays until you're back.
+    @objc private func lockNow() {
+        let saver = URL(fileURLWithPath: "/System/Library/CoreServices/ScreenSaverEngine.app")
+        NSWorkspace.shared.openApplication(at: saver, configuration: NSWorkspace.OpenConfiguration()) { _, err in
+            if let err { NSLog("Lock with Claude Journey failed: \(err)") }
+        }
+    }
+
+    // Global shortcut ⌃⌘J → lock with the journey, from anywhere. Uses a Carbon hot key, which (unlike a
+    // global event monitor) needs no Accessibility/Input-Monitoring permission and can't read your typing.
+    private var lockHotKey: EventHotKeyRef?
+    private func registerLockHotKey() {
+        var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: OSType(kEventHotKeyPressed))
+        InstallEventHandler(GetApplicationEventTarget(), { _, _, _ in
+            DispatchQueue.main.async { (NSApp.delegate as? AppDelegate)?.lockNow() }
+            return noErr
+        }, 1, &spec, nil, nil)
+        let id = EventHotKeyID(signature: OSType(0x434A4E59) /* 'CJNY' */, id: 1)
+        RegisterEventHotKey(UInt32(kVK_ANSI_J), UInt32(controlKey | cmdKey), id, GetApplicationEventTarget(), 0, &lockHotKey)
+    }
+    @objc private func toggleLogin() {
+        do {
+            if SMAppService.mainApp.status == .enabled { try SMAppService.mainApp.unregister() }
+            else { try SMAppService.mainApp.register() }
+        } catch {
+            let a = NSAlert()
+            a.messageText = "Couldn't change Login Items"
+            a.informativeText = "Add Claude Journey manually in System Settings → General → Login Items.\n\n\(error.localizedDescription)"
+            a.runModal()
+        }
+        refreshChecks()
+    }
+}
+
+// CLI: ClaudeJourney --snapshot <place 0-4: meadow, space, deep, train, rain (5 aurora, 6 clouds)> <travel progress or -1> <seconds> <out.png> [width height quality]
+let args = CommandLine.arguments
+if let i = args.firstIndex(of: "--audio-test") { exit(Ambience.offlineTest(Array(args[(i + 1)...]))) }
+if let i = args.firstIndex(of: "--audio-live") { exit(Ambience.liveTest(Array(args[(i + 1)...]))) }
+// testing: ClaudeJourney --lock-screen on|off|status  (same as the menu item, including the saved setting)
+if let i = args.firstIndex(of: "--lock-screen"), args.count > i + 1 {
+    do {
+        switch args[i + 1] {
+        case "on": try LockScreen.enable(); UserDefaults.standard.set(true, forKey: "lockScreen")
+        case "off": try LockScreen.disable(); UserDefaults.standard.set(false, forKey: "lockScreen")
+        default: break
+        }
+        print("lock screen applied:", LockScreen.isApplied(), "setting:", UserDefaults.standard.bool(forKey: "lockScreen"))
+        exit(0)
+    } catch { print("lock screen error:", error); exit(1) }
+}
+if let i = args.firstIndex(of: "--snapshot"), args.count > i + 4 {
+    let place = Int(args[i + 1]) ?? 0
+    let tp = Double(args[i + 2]) ?? -1
+    let secs = Float(args[i + 3]) ?? 10
+    let out = args[i + 4]
+    let w = args.count > i + 5 ? Int(args[i + 5]) ?? 1920 : 1920
+    let h = args.count > i + 6 ? Int(args[i + 6]) ?? 1080 : 1080
+    let q = args.count > i + 7 ? Quality(rawValue: args[i + 7]) ?? .med : .med
+    // optional: --to <place> (travel destination), --screens <x> (render as a screen x widths to the
+    // right of the main one), --caption (show the place name, best with a few seconds)
+    func opt(_ k: String) -> String? { args.firstIndex(of: k).flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil } }
+    let to = opt("--to").flatMap(Int.init)
+    let sx = opt("--screens").flatMap(Float.init) ?? 0
+    exit(renderSnapshot(stop: place, travel: tp < 0 ? nil : tp, seconds: secs, width: w, height: h, quality: q, out: out,
+                        to: to, screens: V2(sx, 0), caption: args.contains("--caption")) ? 0 : 1)
+}
+
+let app = NSApplication.shared
+let delegate = AppDelegate()
+app.delegate = delegate
+app.setActivationPolicy(.accessory)
+app.run()

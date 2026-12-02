@@ -1,0 +1,550 @@
+@protocol WallpaperExtensionKit.WallpaperExtensionXPCProtocol
+  - migrateSelectedChoiceFor:reply:  v32@0:8@16@?24
+  - acquireWithId:request:reply:  v40@0:8@16@24@?32
+  - addChoiceRequestWithChoiceRequest:onBehalfOfProcess:reply:  v40@0:8@16@24@?32
+  - canSkipShuffledContentWithId:reply:  v32@0:8@16@?24
+  - cancelDownloadFor:reply:  v32@0:8@16@?24
+  - downloadWithChoiceID:reply:  @32@0:8@16@?24
+  - handleDebugRequestFor:reply:  v32@0:8@16@?24
+  - handleNotificationWithNamed:reply:  v32@0:8@16@?24
+  - invalidateWithId:reply:  v32@0:8@16@?24
+  - invokeContextMenuActionWithMenuItemID:groupItemID:reply:  v40@0:8@16@24@?32
+  - isChoiceDownloadedWith:reply:  v32@0:8@16@?24
+  - migrateFrom:to:reply:  v40@0:8@16@24@?32
+  - pauseDownloadFor:reply:  v32@0:8@16@?24
+  - provideSettingsViewModelsWithContentTypes:reply:  v32@0:8@16@?24
+  - removeChoiceRequestWithChoiceRequest:reply:  v32@0:8@16@?24
+  - removeDownloadFor:reply:  v32@0:8@16@?24
+  - resumeDownloadFor:reply:  v32@0:8@16@?24
+  - selectedChoicesDidChangeFor:reply:  v32@0:8@16@?24
+  - skipShuffledContentWithId:reply:  v32@0:8@16@?24
+  - snapshotWithId:reply:  v32@0:8@16@?24
+  - updateWithId:request:reply:  v40@0:8@16@24@?32
+@protocol WallpaperExtensionKit.WallpaperExtensionProxyXPCProtocol
+  - updateSettingsViewModels:reply:  v32@0:8@16@?24
+  - invalidateSnapshotsWithReply:  v24@0:8@?16
+  - pingWithId:  v24@0:8@16
+  - requestReadOnlyAccessTo:reply:  v32@0:8@16@?24
+@class WallpaperExtensionKit.WallpaperExtensionProxy : _TtCs12_SwiftObject  [WallpaperExtensionKit]
+  ivar identity (null) @112
+  ivar connectionState  @152
+  ivar darwinObserver  @160
+  ivar pendingDisconnectionTask  @168
+  ivar delegate  @176
+  ivar activeWallpaperProxies (null) @192
+  ivar activeRequests  @200
+  ivar messageStream (null) @208
+  ivar messageStreamContinuation (null) @216
+@class WallpaperExtensionKit.WallpaperProxy : _TtCs12_SwiftObject  [WallpaperExtensionKit]
+  ivar id (null) @16
+  ivar remoteContext  @32
+  ivar $__lazy_storage_$_layer  @40
+  ivar wallpaperExtension  @48
+  ivar host  @56
+  ivar descriptor (null) @96
+  ivar destination  @128
+  ivar presentationMode  @165
+  ivar activityState  @166
+@class _TtCV21WallpaperExtensionKit31WallpaperExtensionConfiguration10Controller : _TtCs12_SwiftObject  [WallpaperExtensionKit]
+  ivar queue  @16
+  ivar appExtension  @24
+  ivar exportedObject  @64
+  ivar activeWallpapers  @72
+  ivar settingsViewModelObserverTask  @80
+  ivar messageStream (null) @88
+  ivar messageStreamContinuation (null) @96
+@class WallpaperExtensionKit.DisplayLinkEventDrain : _TtCs12_SwiftObject  [WallpaperExtensionKit]
+  ivar source  @16
+@class WallpaperExtensionKit.VideoWallpaper : _TtCs12_SwiftObject  [WallpaperExtensionKit]
+  ivar imageCache  @16
+  ivar layer  @32
+  ivar player  @40
+  ivar playerLayer  @48
+  ivar isPreview  @56
+  ivar presentationMode  @57
+  ivar activityState  @58
+  ivar systemAppearance  @59
+  ivar destination  @64
+  ivar solarTrigger  @104
+  ivar currentSolarVariantIndex  @112
+  ivar videos  @128
+  ivar shouldLoop  @136
+  ivar initialization  @144
+  ivar playbackEndedStream (null) @152
+  ivar playbackEndedContinuation (null) @160
+@class WallpaperExtensionKit.VideoSampleReader : _TtCs12_SwiftObject  [WallpaperExtensionKit]
+  ivar assetReader  @16
+  ivar assetReaderOutput  @24
+  ivar assetTrack  @32
+  ivar decompressionSession  @40
+  ivar pixelBufferFormatDescription  @48
+  ivar frameRate  @56
+  ivar duration  @64
+  ivar greatestPTS  @88
+  ivar enableDebugFrameChart  @112
+  ivar enableDebugWriter  @113
+@class WallpaperExtensionKit.VideoPlayerItem : _TtCs12_SwiftObject  [WallpaperExtensionKit]
+  ivar url (null) @16
+  ivar asset  @32
+  ivar reader  @40
+  ivar player  @48
+@class WallpaperExtensionKit.VideoPlayer : _TtCs12_SwiftObject  [WallpaperExtensionKit]
+  ivar originalVideoSample  @16
+  ivar queue  @240
+  ivar items  @248
+  ivar ramp (null) @272
+  ivar preroll  @504
+  ivar firstPrerolledPTS  @508
+  ivar prerollMinimumTime  @536
+  ivar stillFrameOriginalPTS  @544
+  ivar sentAnimation  @568
+  ivar firstSampleConsumed  @569
+  ivar firstSampleOfNonFirstPlayerItem  @570
+  ivar multiVideoTimeOffset  @572
+  ivar greatestAdjustedPTS  @596
+  ivar timebase  @624
+  ivar rampDownCurrentTSALevel  @632
+  ivar rampDownTargetTSALevel  @633
+  ivar rampUpCurrentTSALevel  @634
+  ivar rampDownStartMovieTime  @636
+  ivar rampUpForCalculations (null) @664
+  ivar rampDownForCalculations (null) @896
+  ivar startedReadingNextItemDuringSkipRampDownState  @1128
+  ivar firstSampleWaiters  @1136
+  ivar layer  @1144
+  ivar rampDownIntervals (null) @1152
+  ivar rampUpIntervals (null) @1200
+  ivar enableDebugFrameChart  @1241
+  ivar enableDebugWriter  @1242
+  ivar lastNonErrorState  @1248
+  ivar state  @1256
+  ivar goal  @1264
+  ivar shouldLoop  @1265
+  ivar delegate  @1272
+  ivar loggingID  @1288
+@class WallpaperExtensionKit.VideoMLEnhancement : _TtCs12_SwiftObject  [WallpaperExtensionKit]
+  ivar mediaAnalysisService  @16
+  ivar mediaAnalysisServiceTimeout  @24
+@class _TtC21WallpaperExtensionKitP33_9B71BE4C031436029600B08825C7C5375Timer : _TtCs12_SwiftObject  [WallpaperExtensionKit]
+  ivar _start (null) @16
+  ivar _elapsedTimeMilliseconds  @32
+@class WallpaperExtensionKit.VFXWallpaper : _TtCs12_SwiftObject  [WallpaperExtensionKit]
+  <CAMetalDisplayLinkDelegate>
+  ivar destination  @16
+  ivar presentationMode  @53
+  ivar activityState  @54
+  ivar world  @56
+  ivar device  @64
+  ivar commandQueue  @72
+  ivar metalLayer  @80
+  ivar renderer  @88
+  ivar displayLink  @96
+  ivar sceneTime  @104
+  ivar presentationTime  @112
+  ivar phase  @128
+  - metalDisplayLink:needsUpdate: v32@0:8@16@24
+@class WallpaperExtensionKit.SKSceneWallpaper : _TtCs12_SwiftObject  [WallpaperExtensionKit]
+  <CAMetalDisplayLinkDelegate>
+  ivar destination  @16
+  ivar presentationMode  @53
+  ivar activityState  @54
+  ivar systemAppearance  @55
+  ivar scene  @56
+  ivar coordinator  @64
+  ivar device  @72
+  ivar commandQueue  @80
+  ivar metalLayer  @88
+  ivar renderer  @96
+  ivar displayLink  @104
+  ivar sceneTime  @112
+  ivar presentationTime  @120
+  ivar phase  @136
+  - metalDisplayLink:needsUpdate: v32@0:8@16@24
+@class WallpaperExtensionKit.ShuffleOrderStore : _TtCs12_SwiftObject  [WallpaperExtensionKit]
+  ivar modelExecutor  @16
+  ivar modelContainer  @32
+@class WallpaperExtensionKit.PersistentShuffleOrder : _TtCs12_SwiftObject  [WallpaperExtensionKit]
+  ivar _key  @0
+  ivar _itemIDs  @0
+  ivar _currentID  @0
+  ivar _dateModified  @0
+  ivar _$backingData  @16
+  ivar _$observationRegistrar (null) @56
+@class WallpaperExtensionKit.NetworkMonitor : _TtCs12_SwiftObject  [WallpaperExtensionKit]
+  ivar _isConstrained  @16
+  ivar _isExpensive  @17
+  ivar _isReachable  @18
+@class WallpaperExtensionKit.SCNSceneWallpaper : _TtCs12_SwiftObject  [WallpaperExtensionKit]
+  <CAMetalDisplayLinkDelegate>
+  ivar destination  @16
+  ivar presentationMode  @53
+  ivar activityState  @54
+  ivar systemAppearance  @55
+  ivar scene  @56
+  ivar usesSceneTimeBase  @64
+  ivar coordinator  @72
+  ivar device  @88
+  ivar metalLayer  @96
+  ivar renderer  @104
+  ivar displayLink  @112
+  ivar sceneTime  @120
+  ivar presentationTime  @128
+  ivar phase  @144
+  - metalDisplayLink:needsUpdate: v32@0:8@16@24
+@class WallpaperExtensionKit.MetalWallpaper : _TtCs12_SwiftObject  [WallpaperExtensionKit]
+  <CAMetalDisplayLinkDelegate>
+  ivar device  @16
+  ivar metalLayer  @24
+  ivar pixelWidth  @32
+  ivar pixelHeight  @40
+  ivar renderer  @48
+  ivar preferredFrameRateRange  @88
+  ivar context (null) @104
+  ivar displayLink  @184
+  ivar displayLinkActive  @192
+  ivar snapshotCopyPipeline  @200
+  ivar latestUpdateState  @208
+  - metalDisplayLink:needsUpdate: v32@0:8@16@24
+@class WallpaperExtensionKit.SolarTrigger : _TtCs12_SwiftObject  [WallpaperExtensionKit]
+  ivar id (null) @16
+  ivar desktop (null) @32
+  ivar dynamicStyle  @52
+  ivar handler  @56
+  ivar timer  @72
+  ivar significantTimeChangeTask  @80
+  ivar lastIndexAndDate (null) @88
+  ivar $__lazy_storage_$_logDateFormatter  @120
+  ivar activityState  @128
+  ivar systemAppearance  @129
+@class WallpaperExtensionKit.LocationManager : _TtCs12_SwiftObject  [WallpaperExtensionKit]
+  ivar isUsingLocationBasedOnTimeZone  @16
+  ivar lastLocation  @24
+  ivar logger (null) @40
+  ivar queue  @48
+  ivar locationManager  @56
+  ivar delegate  @64
+  ivar callbacks  @72
+@class WallpaperExtensionKit.HourTrigger : _TtCs12_SwiftObject  [WallpaperExtensionKit]
+  ivar desktop (null) @16
+  ivar dynamicStyle  @36
+  ivar handler  @40
+  ivar timer  @56
+  ivar significantTimeChangeTask  @64
+  ivar activityState  @72
+  ivar systemAppearance  @73
+@class WallpaperExtensionKit.AppearanceTrigger : _TtCs12_SwiftObject  [WallpaperExtensionKit]
+  ivar desktop (null) @16
+  ivar dynamicStyle  @24
+  ivar handler  @32
+  ivar activityState  @48
+  ivar systemAppearance  @49
+@class WallpaperFoundation.DisplayAvailabilityObserver : _TtCs12_SwiftObject  [WallpaperFoundation]
+  ivar callback  @16
+  ivar isDisplayAwake  @32
+  ivar isOnConsole  @33
+@class WallpaperFoundation.Ramp : _TtCs12_SwiftObject  [WallpaperFoundation]
+  ivar offsets  @16
+  ivar state  @64
+@class WallpaperFoundation.AsyncInitialization : _TtCs12_SwiftObject  [WallpaperFoundation]
+  ivar lockedTask  @16
+  ivar label  @24
+@class WallpaperFoundation.MobileAssetManager : _TtCs12_SwiftObject  [WallpaperFoundation]
+  ivar mobileAssetType  @112
+  ivar assetIDKey  @128
+  ivar assetIDToAsset  @144
+@class WallpaperFoundation.LocalWallpaperImageCache : _TtCs12_SwiftObject  [WallpaperFoundation]
+  ivar directory (null) @16
+  ivar queue  @32
+  ivar pending  @40
+  ivar debounce  @48
+  ivar cacheVersionFileName  @64
+@class WallpaperFoundation.WallpaperImageCacheFactory : _TtCs12_SwiftObject  [WallpaperFoundation]
+  ivar caches  @112
+@class WallpaperFoundation.DarwinNotificationStream : _TtCs12_SwiftObject  [WallpaperFoundation]
+@class WallpaperFoundation.DarwinNotificationObserver : _TtCs12_SwiftObject  [WallpaperFoundation]
+  ivar notificationName  @16
+  ivar token  @32
+@class WallpaperFoundation.SystemAppearanceObserver : _TtCs12_SwiftObject  [WallpaperFoundation]
+  ivar value  @16
+  ivar callback  @24
+  ivar task  @40
+@class $s19WallpaperFoundation18CATransactionBlockC8deferred4bodyyXlyyYbScMYcc_tFZ021CADeferredTransactionD0L_C : _TtCs12_SwiftObject  [WallpaperFoundation]
+  ivar body  @16
+@class WallpaperFoundation.CATransactionBlock : _TtCs12_SwiftObject  [WallpaperFoundation]
+@class _TtCC19WallpaperFoundation8WatchdogP33_3D6E57CD9497375D6EB2BD0577D0EDFF13TaskReference : _TtCs12_SwiftObject  [WallpaperFoundation]
+  ivar task  @16
+@class WallpaperFoundation.Watchdog : _TtCs12_SwiftObject  [WallpaperFoundation]
+  ivar session  @16
+  ivar timeout  @40
+  ivar label  @56
+  ivar failureCase  @72
+@class WallpaperFoundation.DesktopPictureLoader : _TtCs12_SwiftObject  [WallpaperFoundation]
+  ivar pictures  @16
+@class WallpaperFoundation.WallpaperImageLayerProvider : _TtCs12_SwiftObject  [WallpaperFoundation]
+  ivar url (null) @16
+  ivar destinationColorSpace  @32
+  ivar destinationScaleFactor  @40
+  ivar destinationSize  @48
+  ivar imagePlacement  @64
+  ivar imageBackgroundColor  @72
+  ivar imageCache  @80
+  ivar _currentIndex  @96
+  ivar imageSource  @104
+  ivar $__lazy_storage_$_layer  @112
+@class WallpaperFoundation.LoggedActivity : _TtCs12_SwiftObject  [WallpaperFoundation]
+  ivar id  @16
+  ivar logger (null) @32
+  ivar level  @40
+  ivar type (null) @48
+  ivar beginDate (null) @96
+  ivar endOrErrorCalled  @104
+@class WallpaperFoundation.DisplayReconfigurationObserver : _TtCs12_SwiftObject  [WallpaperFoundation]
+  ivar callback  @16
+  ivar handleNextNotification  @32
+@class WallpaperFoundation.FSEventStream : _TtCs12_SwiftObject  [WallpaperFoundation]
+  ivar paths  @16
+  ivar stream (null) @24
+  ivar continuation (null) @32
+  ivar eventStream  @40
+@class WPSWallpaperServicesClient : NSObject  [WallpaperServices]
+  - init @16@0:8
+  - legacyDesktopPictureForSpace:displayID:error: @36@0:8@16I24^@28
+  - setLegacyDesktopPicture:forSpace:displayID:error: B44@0:8@16@24I32^@36
+  - imageURLForSpace:displayID:error: @36@0:8@16I24^@28
+  - setImageURL:forSpace:displayID:options:error: B52@0:8@16@24I32Q36^@44
+@class WallpaperMediaAnalysisService : NSObject  [WallpaperExtensionKit]
+  ivar _service @"MADService" @8
+  - init @16@0:8
+  - .cxx_destruct v16@0:8
+  - performMLEnhancementOnPixelBuffer:imageOrientation:requestUUID:completionHandler: v44@0:8^{__CVBuffer=}16I24@28@?36
+@class WallpaperVideoDebugFrameChart : NSObject  [WallpaperExtensionKit]
+  + close
+  + isEnabled
+  + isActive
+  + markEndingDecodeOfSampleBuffer:
+  + markBeginWorkingAtHostTime:minUpcomingHostTime:
+  + markBeginningDecodeOfSampleBuffer:
+  + markDecodedFrameDeliveryWithOriginalPTS:minUpcomingPTS:decodeHostTime:displayHostTime:fader:still:
+  + markEndWorkingAtHostTime:minUpcomingHostTime:
+  + markFadeAnimationKeyframeWithValue:atHostSeconds:
+  + markFadeFromHostSeconds:toHostSeconds:
+  + markTargetTSALevelChangeFromLevel:toLevel:atHostTime:
+  + openWithTimebase:movieDuration:chartDuration:
+@class WallpaperVideoDebugExperimental60fps : NSObject  [WallpaperExtensionKit]
+  + isEnabled
+@class WallpaperVideoDebugWriter : NSObject  [WallpaperExtensionKit]
+  + isEnabled
+  + writeCMTimeOnFrame:time:
+  + writeFrameOfRampOnFrame:frameOfRamp:
+  + writeTemporalLevelNumberOnFrame:level:
+@class WallpaperUpdateRequestXPC : NSObject  [WallpaperExtensionKit]
+  <NSSecureCoding>
+  ivar box  @8
+  - initWithCoder: @24@0:8@16
+  - init @16@0:8
+  - .cxx_destruct v16@0:8
+  - encodeWithCoder: v24@0:8@16
+  + supportsSecureCoding
+@class WallpaperCreationRequestXPC : NSObject  [WallpaperExtensionKit]
+  <NSSecureCoding>
+  ivar rawValue (null) @8
+  - initWithCoder: @24@0:8@16
+  - init @16@0:8
+  - .cxx_destruct v16@0:8
+  - encodeWithCoder: v24@0:8@16
+  + supportsSecureCoding
+@class WallpaperRemoteContextXPC : NSObject  [WallpaperExtensionKit]
+  <NSSecureCoding>
+  ivar box  @8
+  - initWithCoder: @24@0:8@16
+  - init @16@0:8
+  - encodeWithCoder: v24@0:8@16
+  + supportsSecureCoding
+@class WallpaperMigrationVersionXPC : NSObject  [WallpaperExtensionKit]
+  <NSSecureCoding>
+  ivar box (null) @8
+  - initWithCoder: @24@0:8@16
+  - init @16@0:8
+  - .cxx_destruct v16@0:8
+  - encodeWithCoder: v24@0:8@16
+  + supportsSecureCoding
+@class WallpaperSettingsViewModelsXPC : NSObject  [WallpaperExtensionKit]
+  <NSSecureCoding>
+  ivar box (null) @8
+  - initWithCoder: @24@0:8@16
+  - init @16@0:8
+  - .cxx_destruct v16@0:8
+  - encodeWithCoder: v24@0:8@16
+  + supportsSecureCoding
+@class WallpaperContentTypeSetXPC : NSObject  [WallpaperExtensionKit]
+  <NSSecureCoding>
+  ivar box  @8
+  - initWithCoder: @24@0:8@16
+  - init @16@0:8
+  - .cxx_destruct v16@0:8
+  - encodeWithCoder: v24@0:8@16
+  + supportsSecureCoding
+@class WallpaperChoiceRequestAdditionResultXPC : NSObject  [WallpaperExtensionKit]
+  <NSSecureCoding>
+  ivar box (null) @8
+  - initWithCoder: @24@0:8@16
+  - init @16@0:8
+  - .cxx_destruct v16@0:8
+  - encodeWithCoder: v24@0:8@16
+  + supportsSecureCoding
+@class WallpaperChoiceIDsXPC : NSObject  [WallpaperExtensionKit]
+  <NSSecureCoding>
+  ivar box  @8
+  - initWithCoder: @24@0:8@16
+  - init @16@0:8
+  - .cxx_destruct v16@0:8
+  - encodeWithCoder: v24@0:8@16
+  + supportsSecureCoding
+@class WallpaperChoiceIDXPC : NSObject  [WallpaperExtensionKit]
+  <NSSecureCoding>
+  ivar box (null) @8
+  - initWithCoder: @24@0:8@16
+  - init @16@0:8
+  - .cxx_destruct v16@0:8
+  - encodeWithCoder: v24@0:8@16
+  + supportsSecureCoding
+@class WallpaperExtensionChoiceRequestXPC : NSObject  [WallpaperExtensionKit]
+  <NSSecureCoding>
+  ivar box (null) @8
+  - initWithCoder: @24@0:8@16
+  - init @16@0:8
+  - .cxx_destruct v16@0:8
+  - encodeWithCoder: v24@0:8@16
+  + supportsSecureCoding
+@class WallpaperSnapshotXPC : NSObject  [WallpaperExtensionKit]
+  <NSSecureCoding>
+  ivar rawValue  @8
+  - initWithCoder: @24@0:8@16
+  - init @16@0:8
+  - .cxx_destruct v16@0:8
+  - encodeWithCoder: v24@0:8@16
+  + supportsSecureCoding
+@class AuditTokenXPC : NSObject  [WallpaperExtensionKit]
+  <NSSecureCoding>
+  ivar box  @8
+  - initWithCoder: @24@0:8@16
+  - init @16@0:8
+  - encodeWithCoder: v24@0:8@16
+  + supportsSecureCoding
+@class WallpaperIDXPC : NSObject  [WallpaperExtensionKit]
+  <NSSecureCoding>
+  ivar box (null) @8
+  - initWithCoder: @24@0:8@16
+  - init @16@0:8
+  - .cxx_destruct v16@0:8
+  - encodeWithCoder: v24@0:8@16
+  + supportsSecureCoding
+@class WallpaperDebugResponseXPC : NSObject  [WallpaperExtensionKit]
+  <NSSecureCoding>
+  ivar box (null) @8
+  - initWithCoder: @24@0:8@16
+  - init @16@0:8
+  - .cxx_destruct v16@0:8
+  - encodeWithCoder: v24@0:8@16
+  + supportsSecureCoding
+@class WallpaperDebugRequestXPC : NSObject  [WallpaperExtensionKit]
+  <NSSecureCoding>
+  ivar box (null) @8
+  - initWithCoder: @24@0:8@16
+  - init @16@0:8
+  - .cxx_destruct v16@0:8
+  - encodeWithCoder: v24@0:8@16
+  + supportsSecureCoding
+@class _TtCC21WallpaperExtensionKit23WallpaperExtensionProxyP33_6ACA529F68E69B0934198676A2D3840414ExportedObject : NSObject  [WallpaperExtensionKit]
+  <WallpaperExtensionKit.WallpaperExtensionProxyXPCProtocol>
+  ivar extensionProxy  @8
+  ivar extensionProcess (null) @16
+  ivar extensionConnection  @24
+  - init @16@0:8
+  - .cxx_destruct v16@0:8
+  - updateSettingsViewModels:reply: v32@0:8@16@?24
+  - invalidateSnapshotsWithReply: v24@0:8@?16
+  - pingWithId: v24@0:8@16
+  - requestReadOnlyAccessTo:reply: v32@0:8@16@?24
+@class _TtCV21WallpaperExtensionKit31WallpaperExtensionConfiguration14ExportedObject : NSObject  [WallpaperExtensionKit]
+  <WallpaperExtensionKit.WallpaperExtensionXPCProtocol>
+  ivar controller  @8
+  ivar xpcConnection  @16
+  - init @16@0:8
+  - .cxx_destruct v16@0:8
+  - migrateSelectedChoiceFor:reply: v32@0:8@16@?24
+  - acquireWithId:request:reply: v40@0:8@16@24@?32
+  - addChoiceRequestWithChoiceRequest:onBehalfOfProcess:reply: v40@0:8@16@24@?32
+  - canSkipShuffledContentWithId:reply: v32@0:8@16@?24
+  - cancelDownloadFor:reply: v32@0:8@16@?24
+  - downloadWithChoiceID:reply: @32@0:8@16@?24
+  - handleDebugRequestFor:reply: v32@0:8@16@?24
+  - handleNotificationWithNamed:reply: v32@0:8@16@?24
+  - invalidateWithId:reply: v32@0:8@16@?24
+  - invokeContextMenuActionWithMenuItemID:groupItemID:reply: v40@0:8@16@24@?32
+  - isChoiceDownloadedWith:reply: v32@0:8@16@?24
+  - migrateFrom:to:reply: v40@0:8@16@24@?32
+  - pauseDownloadFor:reply: v32@0:8@16@?24
+  - provideSettingsViewModelsWithContentTypes:reply: v32@0:8@16@?24
+  - removeChoiceRequestWithChoiceRequest:reply: v32@0:8@16@?24
+  - removeDownloadFor:reply: v32@0:8@16@?24
+  - resumeDownloadFor:reply: v32@0:8@16@?24
+  - selectedChoicesDidChangeFor:reply: v32@0:8@16@?24
+  - skipShuffledContentWithId:reply: v32@0:8@16@?24
+  - snapshotWithId:reply: v32@0:8@16@?24
+  - updateWithId:request:reply: v40@0:8@16@24@?32
+@class WallpaperExtensionKit.VideoLayerRemover : NSObject  [WallpaperExtensionKit]
+  <CAAnimationDelegate>
+  ivar layer  @8
+  - animationDidStop:finished: v28@0:8@16B24
+  - init @16@0:8
+  - .cxx_destruct v16@0:8
+@class WallpaperExtensionKit.AnimationCompletionHandler : NSObject  [WallpaperExtensionKit]
+  <CAAnimationDelegate>
+  ivar block  @8
+  - animationDidStop:finished: v28@0:8@16B24
+  - init @16@0:8
+  - .cxx_destruct v16@0:8
+@class _TtCC21WallpaperExtensionKit15LocationManager8Delegate : NSObject  [WallpaperExtensionKit]
+  <CLLocationManagerDelegate>
+  - init @16@0:8
+  - locationManager:didFailWithError: v32@0:8@16@24
+  - locationManager:didUpdateLocations: v32@0:8@16@24
+@class CacheDeleteManager : NSObject  [WallpaperFoundation]
+  ivar _purgeNotificationID ^{__CFString=} @8
+  ivar _workQueue @"NSObject<OS_dispatch_queue>" @16
+  ivar _purgeIdentifier @"NSString" @24
+  ivar _delegate @"<CacheDeleteManagerDelegate>" @32
+  ivar _monitoringDirectory @"NSURL" @40
+  prop monitoringDirectory T@"NSURL",C,V_monitoringDirectory
+  prop purgeIdentifier T@"NSString",R,C,N,V_purgeIdentifier
+  prop delegate T@"<CacheDeleteManagerDelegate>",W,V_delegate
+  - setDelegate: v24@0:8@16
+  - .cxx_destruct v16@0:8
+  - delegate @16@0:8
+  - _processEvents: v24@0:8@16
+  - monitorDirectoryForPurgedFiles: v24@0:8@16
+  - _handleRemovedFiles v16@0:8
+  - URL:isPurgeable:error: B40@0:8@16^B24^@32
+  - purgeIdentifier @16@0:8
+  - initWithPurgeIdentifier: @24@0:8@16
+  - markURL:asPurgeable:urgency:error: B44@0:8@16B24q28^@36
+  - monitoringDirectory @16@0:8
+  - setMonitoringDirectory: v24@0:8@16
+@class WallpaperExtensionKit.VideoPlayerLayer : CALayer  [WallpaperExtensionKit]
+  ivar sampleBufferDisplayLayerPrimary  @32
+  ivar sampleBufferDisplayLayerFader  @40
+  ivar sampleBufferDisplayLayerStill  @48
+  ivar sampleBufferDisplayLayerStillOriginal  @56
+  ivar layerStillVisible  @64
+  ivar lastMinUpcomingPTSHostTime  @68
+  ivar enableDebugWriter  @92
+  ivar enableDebugChart  @93
+  ivar videoMLEnhancement  @96
+  ivar player  @104
+  ivar videoGravity  @112
+  - initWithCoder: @24@0:8@16
+  - initWithLayer: @24@0:8@16
+  - init @16@0:8
+  - .cxx_destruct v16@0:8
+  - dealloc v16@0:8

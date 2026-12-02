@@ -1,0 +1,1149 @@
+WallpaperExtensionKit.MetalWallpaper.WallpaperUpdateState.movementSpeed.modify : Swift.Double
+WallpaperExtensionKit.MetalWallpaper.WallpaperUpdateState.movementSpeed.getter : Swift.Double
+property descriptor for WallpaperExtensionKit.MetalWallpaper.WallpaperUpdateState.movementSpeed : Swift.Double
+WallpaperExtensionKit.MetalWallpaper.WallpaperUpdateState.movementSpeed.setter : Swift.Double
+WallpaperExtensionKit.MetalWallpaper.WallpaperUpdateState.realDeltaTime.modify : Swift.Double
+WallpaperExtensionKit.MetalWallpaper.WallpaperUpdateState.realDeltaTime.getter : Swift.Double
+property descriptor for WallpaperExtensionKit.MetalWallpaper.WallpaperUpdateState.realDeltaTime : Swift.Double
+WallpaperExtensionKit.MetalWallpaper.WallpaperUpdateState.realDeltaTime.setter : Swift.Double
+WallpaperExtensionKit.MetalWallpaper.WallpaperUpdateState.presentationMode.modify : WallpaperExtensionKit.WallpaperPresentationMode
+WallpaperExtensionKit.MetalWallpaper.WallpaperUpdateState.presentationMode.getter : WallpaperExtensionKit.WallpaperPresentationMode
+property descriptor for WallpaperExtensionKit.MetalWallpaper.WallpaperUpdateState.presentationMode : WallpaperExtensionKit.WallpaperPresentationMode
+WallpaperExtensionKit.MetalWallpaper.WallpaperUpdateState.presentationMode.setter : WallpaperExtensionKit.WallpaperPresentationMode
+WallpaperExtensionKit.MetalWallpaper.WallpaperUpdateState.systemAppearance.modify : WallpaperExtensionKit.WallpaperSystemAppearance
+WallpaperExtensionKit.MetalWallpaper.WallpaperUpdateState.systemAppearance.getter : WallpaperExtensionKit.WallpaperSystemAppearance
+property descriptor for WallpaperExtensionKit.MetalWallpaper.WallpaperUpdateState.systemAppearance : WallpaperExtensionKit.WallpaperSystemAppearance
+WallpaperExtensionKit.MetalWallpaper.WallpaperUpdateState.systemAppearance.setter : WallpaperExtensionKit.WallpaperSystemAppearance
+type metadata accessor for WallpaperExtensionKit.MetalWallpaper.WallpaperUpdateState
+nominal type descriptor for WallpaperExtensionKit.MetalWallpaper.WallpaperUpdateState
+type metadata for WallpaperExtensionKit.MetalWallpaper.WallpaperUpdateState
+WallpaperExtensionKit.MetalWallpaper.invalidate() -> ()
+WallpaperExtensionKit.MetalWallpaper.metalDisplayLink(_: __C.CAMetalDisplayLink, needsUpdate: __C.CAMetalDisplayLinkUpdate) -> ()
+WallpaperExtensionKit.MetalWallpaper.layer.getter : __C.CALayer
+property descriptor for WallpaperExtensionKit.MetalWallpaper.layer : __C.CALayer
+WallpaperExtensionKit.MetalWallpaper.update(request: WallpaperExtensionKit.WallpaperUpdateRequest) async -> ()
+async function pointer to WallpaperExtensionKit.MetalWallpaper.update(request: WallpaperExtensionKit.WallpaperUpdateRequest) async -> ()
+WallpaperExtensionKit.MetalWallpaper.display(__C.CALayer) -> ()
+WallpaperExtensionKit.MetalWallpaper.__allocating_init(request: WallpaperExtensionKit.WallpaperCreationRequest, rendererType: WallpaperExtensionKit.MetalWallpaper.Renderer.Type, preferredFrameRateRange: __C.CAFrameRateRange?) async throws -> WallpaperExtensionKit.MetalWallpaper
+dispatch thunk of WallpaperExtensionKit.MetalWallpaper.__allocating_init(request: WallpaperExtensionKit.WallpaperCreationRequest, rendererType: WallpaperExtensionKit.MetalWallpaper.Renderer.Type, preferredFrameRateRange: __C.CAFrameRateRange?) async throws -> WallpaperExtensionKit.MetalWallpaper
+async function pointer to dispatch thunk of WallpaperExtensionKit.MetalWallpaper.__allocating_init(request: WallpaperExtensionKit.WallpaperCreationRequest, rendererType: WallpaperExtensionKit.MetalWallpaper.Renderer.Type, preferredFrameRateRange: __C.CAFrameRateRange?) async throws -> WallpaperExtensionKit.MetalWallpaper
+method descriptor for WallpaperExtensionKit.MetalWallpaper.__allocating_init(request: WallpaperExtensionKit.WallpaperCreationRequest, rendererType: WallpaperExtensionKit.MetalWallpaper.Renderer.Type, preferredFrameRateRange: __C.CAFrameRateRange?) async throws -> WallpaperExtensionKit.MetalWallpaper
+async function pointer to WallpaperExtensionKit.MetalWallpaper.__allocating_init(request: WallpaperExtensionKit.WallpaperCreationRequest, rendererType: WallpaperExtensionKit.MetalWallpaper.Renderer.Type, preferredFrameRateRange: __C.CAFrameRateRange?) async throws -> WallpaperExtensionKit.MetalWallpaper
+WallpaperExtensionKit.MetalWallpaper.init(request: WallpaperExtensionKit.WallpaperCreationRequest, rendererType: WallpaperExtensionKit.MetalWallpaper.Renderer.Type, preferredFrameRateRange: __C.CAFrameRateRange?) async throws -> WallpaperExtensionKit.MetalWallpaper
+async function pointer to WallpaperExtensionKit.MetalWallpaper.init(request: WallpaperExtensionKit.WallpaperCreationRequest, rendererType: WallpaperExtensionKit.MetalWallpaper.Renderer.Type, preferredFrameRateRange: __C.CAFrameRateRange?) async throws -> WallpaperExtensionKit.MetalWallpaper
+protocol descriptor for WallpaperExtensionKit.MetalWallpaper.Renderer
+dispatch thunk of static WallpaperExtensionKit.MetalWallpaper.Renderer.colorSpace.getter : __C.CGColorSpaceRef
+method descriptor for static WallpaperExtensionKit.MetalWallpaper.Renderer.colorSpace.getter : __C.CGColorSpaceRef
+dispatch thunk of static WallpaperExtensionKit.MetalWallpaper.Renderer.colorFormat.getter : __C.MTLPixelFormat
+method descriptor for static WallpaperExtensionKit.MetalWallpaper.Renderer.colorFormat.getter : __C.MTLPixelFormat
+dispatch thunk of static WallpaperExtensionKit.MetalWallpaper.Renderer.textureNeedsShaderWrite.getter : Swift.Bool
+method descriptor for static WallpaperExtensionKit.MetalWallpaper.Renderer.textureNeedsShaderWrite.getter : Swift.Bool
+dispatch thunk of WallpaperExtensionKit.MetalWallpaper.Renderer.draw(in: __C.MTLTexture, applyCommit: (__C.MTLCommandBuffer) -> ()) throws -> ()
+method descriptor for WallpaperExtensionKit.MetalWallpaper.Renderer.draw(in: __C.MTLTexture, applyCommit: (__C.MTLCommandBuffer) -> ()) throws -> ()
+dispatch thunk of WallpaperExtensionKit.MetalWallpaper.Renderer.init(device: __C.MTLDevice, descriptor: WallpaperExtensionKit.WallpaperDescriptor) throws -> A
+method descriptor for WallpaperExtensionKit.MetalWallpaper.Renderer.init(device: __C.MTLDevice, descriptor: WallpaperExtensionKit.WallpaperDescriptor) throws -> A
+dispatch thunk of WallpaperExtensionKit.MetalWallpaper.Renderer.update(WallpaperExtensionKit.MetalWallpaper.WallpaperUpdateState) -> ()
+method descriptor for WallpaperExtensionKit.MetalWallpaper.Renderer.update(WallpaperExtensionKit.MetalWallpaper.WallpaperUpdateState) -> ()
+dispatch thunk of WallpaperExtensionKit.MetalWallpaper.Renderer.setSize(pixelWidth: Swift.Int, pixelHeight: Swift.Int, pointScale: CoreGraphics.CGFloat) throws -> ()
+method descriptor for WallpaperExtensionKit.MetalWallpaper.Renderer.setSize(pixelWidth: Swift.Int, pixelHeight: Swift.Int, pointScale: CoreGraphics.CGFloat) throws -> ()
+static (extension in WallpaperExtensionKit):WallpaperExtensionKit.MetalWallpaper.Renderer.colorSpace.getter : __C.CGColorSpaceRef
+property descriptor for static (extension in WallpaperExtensionKit):WallpaperExtensionKit.MetalWallpaper.Renderer.colorSpace : __C.CGColorSpaceRef
+static (extension in WallpaperExtensionKit):WallpaperExtensionKit.MetalWallpaper.Renderer.colorFormat.getter : __C.MTLPixelFormat
+property descriptor for static (extension in WallpaperExtensionKit):WallpaperExtensionKit.MetalWallpaper.Renderer.colorFormat : __C.MTLPixelFormat
+static (extension in WallpaperExtensionKit):WallpaperExtensionKit.MetalWallpaper.Renderer.textureNeedsShaderWrite.getter : Swift.Bool
+property descriptor for static (extension in WallpaperExtensionKit):WallpaperExtensionKit.MetalWallpaper.Renderer.textureNeedsShaderWrite : Swift.Bool
+protocol requirements base descriptor for WallpaperExtensionKit.MetalWallpaper.Renderer
+WallpaperExtensionKit.MetalWallpaper.snapshot() async throws -> WallpaperExtensionKit.WallpaperSnapshot
+async function pointer to WallpaperExtensionKit.MetalWallpaper.snapshot() async throws -> WallpaperExtensionKit.WallpaperSnapshot
+protocol conformance descriptor for WallpaperExtensionKit.MetalWallpaper : WallpaperExtensionKit.Wallpaper in WallpaperExtensionKit
+protocol witness table for WallpaperExtensionKit.MetalWallpaper : WallpaperExtensionKit.Wallpaper in WallpaperExtensionKit
+type metadata accessor for WallpaperExtensionKit.MetalWallpaper
+metaclass for WallpaperExtensionKit.MetalWallpaper
+nominal type descriptor for WallpaperExtensionKit.MetalWallpaper
+class metadata base offset for WallpaperExtensionKit.MetalWallpaper
+method lookup function for WallpaperExtensionKit.MetalWallpaper
+type metadata for WallpaperExtensionKit.MetalWallpaper
+WallpaperExtensionKit.MetalWallpaper.__deallocating_deinit
+WallpaperExtensionKit.MetalWallpaper.deinit
+WallpaperExtensionKit.VideoWallpaper.invalidate() -> ()
+WallpaperExtensionKit.VideoWallpaper.playbackEndedStream.getter : Swift.AsyncStream<()>
+property descriptor for WallpaperExtensionKit.VideoWallpaper.playbackEndedStream : Swift.AsyncStream<()>
+WallpaperExtensionKit.VideoWallpaper.layer.getter : __C.CALayer
+property descriptor for WallpaperExtensionKit.VideoWallpaper.layer : __C.CALayer
+WallpaperExtensionKit.VideoWallpaper.update(request: WallpaperExtensionKit.WallpaperUpdateRequest) async -> ()
+async function pointer to WallpaperExtensionKit.VideoWallpaper.update(request: WallpaperExtensionKit.WallpaperUpdateRequest) async -> ()
+WallpaperExtensionKit.VideoWallpaper.__allocating_init(request: WallpaperExtensionKit.WallpaperCreationRequest, host: WallpaperExtensionKit.WallpaperHostProxy, shouldLoop: Swift.Bool) async throws -> WallpaperExtensionKit.VideoWallpaper
+async function pointer to WallpaperExtensionKit.VideoWallpaper.__allocating_init(request: WallpaperExtensionKit.WallpaperCreationRequest, host: WallpaperExtensionKit.WallpaperHostProxy, shouldLoop: Swift.Bool) async throws -> WallpaperExtensionKit.VideoWallpaper
+WallpaperExtensionKit.VideoWallpaper.__allocating_init(request: WallpaperExtensionKit.WallpaperCreationRequest, host: WallpaperExtensionKit.WallpaperHostProxy, configuration: WallpaperExtensionKit.VideoWallpaperConfiguration, shouldLoop: Swift.Bool) async throws -> WallpaperExtensionKit.VideoWallpaper
+dispatch thunk of WallpaperExtensionKit.VideoWallpaper.__allocating_init(request: WallpaperExtensionKit.WallpaperCreationRequest, host: WallpaperExtensionKit.WallpaperHostProxy, configuration: WallpaperExtensionKit.VideoWallpaperConfiguration, shouldLoop: Swift.Bool) async throws -> WallpaperExtensionKit.VideoWallpaper
+async function pointer to dispatch thunk of WallpaperExtensionKit.VideoWallpaper.__allocating_init(request: WallpaperExtensionKit.WallpaperCreationRequest, host: WallpaperExtensionKit.WallpaperHostProxy, configuration: WallpaperExtensionKit.VideoWallpaperConfiguration, shouldLoop: Swift.Bool) async throws -> WallpaperExtensionKit.VideoWallpaper
+method descriptor for WallpaperExtensionKit.VideoWallpaper.__allocating_init(request: WallpaperExtensionKit.WallpaperCreationRequest, host: WallpaperExtensionKit.WallpaperHostProxy, configuration: WallpaperExtensionKit.VideoWallpaperConfiguration, shouldLoop: Swift.Bool) async throws -> WallpaperExtensionKit.VideoWallpaper
+async function pointer to WallpaperExtensionKit.VideoWallpaper.__allocating_init(request: WallpaperExtensionKit.WallpaperCreationRequest, host: WallpaperExtensionKit.WallpaperHostProxy, configuration: WallpaperExtensionKit.VideoWallpaperConfiguration, shouldLoop: Swift.Bool) async throws -> WallpaperExtensionKit.VideoWallpaper
+WallpaperExtensionKit.VideoWallpaper.init(request: WallpaperExtensionKit.WallpaperCreationRequest, host: WallpaperExtensionKit.WallpaperHostProxy, configuration: WallpaperExtensionKit.VideoWallpaperConfiguration, shouldLoop: Swift.Bool) async throws -> WallpaperExtensionKit.VideoWallpaper
+async function pointer to WallpaperExtensionKit.VideoWallpaper.init(request: WallpaperExtensionKit.WallpaperCreationRequest, host: WallpaperExtensionKit.WallpaperHostProxy, configuration: WallpaperExtensionKit.VideoWallpaperConfiguration, shouldLoop: Swift.Bool) async throws -> WallpaperExtensionKit.VideoWallpaper
+WallpaperExtensionKit.VideoWallpaper.snapshot() async throws -> WallpaperExtensionKit.WallpaperSnapshot
+async function pointer to WallpaperExtensionKit.VideoWallpaper.snapshot() async throws -> WallpaperExtensionKit.WallpaperSnapshot
+WallpaperExtensionKit.VideoWallpaper.setVideos([WallpaperExtensionKit.Video]) async -> ()
+async function pointer to WallpaperExtensionKit.VideoWallpaper.setVideos([WallpaperExtensionKit.Video]) async -> ()
+protocol conformance descriptor for WallpaperExtensionKit.VideoWallpaper : WallpaperExtensionKit.PlayableWallpaper in WallpaperExtensionKit
+protocol witness table for WallpaperExtensionKit.VideoWallpaper : WallpaperExtensionKit.PlayableWallpaper in WallpaperExtensionKit
+protocol conformance descriptor for WallpaperExtensionKit.VideoWallpaper : WallpaperExtensionKit.Wallpaper in WallpaperExtensionKit
+protocol witness table for WallpaperExtensionKit.VideoWallpaper : WallpaperExtensionKit.Wallpaper in WallpaperExtensionKit
+type metadata accessor for WallpaperExtensionKit.VideoWallpaper
+metaclass for WallpaperExtensionKit.VideoWallpaper
+nominal type descriptor for WallpaperExtensionKit.VideoWallpaper
+class metadata base offset for WallpaperExtensionKit.VideoWallpaper
+method lookup function for WallpaperExtensionKit.VideoWallpaper
+type metadata for WallpaperExtensionKit.VideoWallpaper
+WallpaperExtensionKit.VideoWallpaper.__deallocating_deinit
+WallpaperExtensionKit.VideoWallpaper.deinit
+WallpaperExtensionKit.VideoWallpaperConfiguration.CodingKeys.init(stringValue: Swift.String) -> WallpaperExtensionKit.VideoWallpaperConfiguration.CodingKeys?
+WallpaperExtensionKit.VideoWallpaperConfiguration.CodingKeys.stringValue.getter : Swift.String
+property descriptor for WallpaperExtensionKit.VideoWallpaperConfiguration.CodingKeys.stringValue : Swift.String
+enum case for WallpaperExtensionKit.VideoWallpaperConfiguration.CodingKeys.videos(WallpaperExtensionKit.VideoWallpaperConfiguration.CodingKeys.Type) -> WallpaperExtensionKit.VideoWallpaperConfiguration.CodingKeys
+WallpaperExtensionKit.VideoWallpaperConfiguration.CodingKeys.init(intValue: Swift.Int) -> WallpaperExtensionKit.VideoWallpaperConfiguration.CodingKeys?
+WallpaperExtensionKit.VideoWallpaperConfiguration.CodingKeys.intValue.getter : Swift.Int?
+property descriptor for WallpaperExtensionKit.VideoWallpaperConfiguration.CodingKeys.intValue : Swift.Int?
+WallpaperExtensionKit.VideoWallpaperConfiguration.CodingKeys.init(rawValue: Swift.String) -> WallpaperExtensionKit.VideoWallpaperConfiguration.CodingKeys?
+WallpaperExtensionKit.VideoWallpaperConfiguration.CodingKeys.rawValue.getter : Swift.String
+property descriptor for WallpaperExtensionKit.VideoWallpaperConfiguration.CodingKeys.rawValue : Swift.String
+type metadata accessor for WallpaperExtensionKit.VideoWallpaperConfiguration.CodingKeys
+nominal type descriptor for WallpaperExtensionKit.VideoWallpaperConfiguration.CodingKeys
+type metadata for WallpaperExtensionKit.VideoWallpaperConfiguration.CodingKeys
+protocol conformance descriptor for WallpaperExtensionKit.VideoWallpaperConfiguration.CodingKeys : Swift.Hashable in WallpaperExtensionKit
+protocol conformance descriptor for WallpaperExtensionKit.VideoWallpaperConfiguration.CodingKeys : Swift.Equatable in WallpaperExtensionKit
+protocol conformance descriptor for WallpaperExtensionKit.VideoWallpaperConfiguration.CodingKeys : Swift.RawRepresentable in WallpaperExtensionKit
+protocol conformance descriptor for WallpaperExtensionKit.VideoWallpaperConfiguration.CodingKeys : Swift.CodingKey in WallpaperExtensionKit
+protocol conformance descriptor for WallpaperExtensionKit.VideoWallpaperConfiguration.CodingKeys : Swift.CustomStringConvertible in WallpaperExtensionKit
+protocol conformance descriptor for WallpaperExtensionKit.VideoWallpaperConfiguration.CodingKeys : Swift.CustomDebugStringConvertible in WallpaperExtensionKit
+WallpaperExtensionKit.VideoWallpaperConfiguration.init(from: Swift.Decoder) throws -> WallpaperExtensionKit.VideoWallpaperConfiguration
+static WallpaperExtensionKit.VideoWallpaperConfiguration.decode(Foundation.Data) throws -> WallpaperExtensionKit.VideoWallpaperConfiguration
+WallpaperExtensionKit.VideoWallpaperConfiguration.encode() throws -> Foundation.Data
+WallpaperExtensionKit.VideoWallpaperConfiguration.encode(to: Swift.Encoder) throws -> ()
+WallpaperExtensionKit.VideoWallpaperConfiguration.init(videos: [WallpaperExtensionKit.Video]) -> WallpaperExtensionKit.VideoWallpaperConfiguration
+WallpaperExtensionKit.VideoWallpaperConfiguration.videos.getter : [WallpaperExtensionKit.Video]
+property descriptor for WallpaperExtensionKit.VideoWallpaperConfiguration.videos : [WallpaperExtensionKit.Video]
+type metadata accessor for WallpaperExtensionKit.VideoWallpaperConfiguration
+nominal type descriptor for WallpaperExtensionKit.VideoWallpaperConfiguration
+type metadata for WallpaperExtensionKit.VideoWallpaperConfiguration
+protocol conformance descriptor for WallpaperExtensionKit.VideoWallpaperConfiguration : Swift.Encodable in WallpaperExtensionKit
+protocol conformance descriptor for WallpaperExtensionKit.VideoWallpaperConfiguration : Swift.Decodable in WallpaperExtensionKit
+WallpaperExtensionKit.HostingWallpaper.layer.getter : __C.CALayer
+property descriptor for WallpaperExtensionKit.HostingWallpaper.layer : __C.CALayer
+WallpaperExtensionKit.HostingWallpaper.update(request: WallpaperExtensionKit.WallpaperUpdateRequest) async -> ()
+async function pointer to WallpaperExtensionKit.HostingWallpaper.update(request: WallpaperExtensionKit.WallpaperUpdateRequest) async -> ()
+WallpaperExtensionKit.HostingWallpaper.__allocating_init<A where A1: Swift.Decodable, A1: Swift.Encodable>(request: WallpaperExtensionKit.WallpaperCreationRequest, configurationType: A1.Type, _: (A1) -> A) throws -> WallpaperExtensionKit.HostingWallpaper<A>
+WallpaperExtensionKit.HostingWallpaper.__allocating_init<A where A1: Swift.Decodable, A1: Swift.Encodable>(request: WallpaperExtensionKit.WallpaperCreationRequest, configurationType: A1.Type, _: (A1, WallpaperTypes.WallpaperChoiceOptionValues) -> A) throws -> WallpaperExtensionKit.HostingWallpaper<A>
+WallpaperExtensionKit.HostingWallpaper.__allocating_init(request: WallpaperExtensionKit.WallpaperCreationRequest, _: (Foundation.Data) -> A) -> WallpaperExtensionKit.HostingWallpaper<A>
+WallpaperExtensionKit.HostingWallpaper.__allocating_init(request: WallpaperExtensionKit.WallpaperCreationRequest, _: (Foundation.Data, WallpaperTypes.WallpaperChoiceOptionValues) -> A) -> WallpaperExtensionKit.HostingWallpaper<A>
+dispatch thunk of WallpaperExtensionKit.HostingWallpaper.__allocating_init(request: WallpaperExtensionKit.WallpaperCreationRequest, _: (Foundation.Data, WallpaperTypes.WallpaperChoiceOptionValues) -> A) -> WallpaperExtensionKit.HostingWallpaper<A>
+method descriptor for WallpaperExtensionKit.HostingWallpaper.__allocating_init(request: WallpaperExtensionKit.WallpaperCreationRequest, _: (Foundation.Data, WallpaperTypes.WallpaperChoiceOptionValues) -> A) -> WallpaperExtensionKit.HostingWallpaper<A>
+WallpaperExtensionKit.HostingWallpaper.init(request: WallpaperExtensionKit.WallpaperCreationRequest, _: (Foundation.Data, WallpaperTypes.WallpaperChoiceOptionValues) -> A) -> WallpaperExtensionKit.HostingWallpaper<A>
+WallpaperExtensionKit.HostingWallpaper.snapshot() throws -> WallpaperExtensionKit.WallpaperSnapshot
+type metadata accessor for WallpaperExtensionKit.HostingWallpaper
+nominal type descriptor for WallpaperExtensionKit.HostingWallpaper
+class metadata base offset for WallpaperExtensionKit.HostingWallpaper
+method lookup function for WallpaperExtensionKit.HostingWallpaper
+WallpaperExtensionKit.HostingWallpaper.__deallocating_deinit
+WallpaperExtensionKit.HostingWallpaper.deinit
+protocol conformance descriptor for WallpaperExtensionKit.HostingWallpaper<A> : WallpaperExtensionKit.Wallpaper in WallpaperExtensionKit
+protocol witness table for WallpaperExtensionKit.HostingWallpaper<A> : WallpaperExtensionKit.Wallpaper in WallpaperExtensionKit
+WallpaperExtensionKit.SKSceneWallpaper.invalidate() -> ()
+WallpaperExtensionKit.SKSceneWallpaper.metalDisplayLink(_: __C.CAMetalDisplayLink, needsUpdate: __C.CAMetalDisplayLinkUpdate) -> ()
+WallpaperExtensionKit.SKSceneWallpaper.layer.getter : __C.CALayer
+property descriptor for WallpaperExtensionKit.SKSceneWallpaper.layer : __C.CALayer
+WallpaperExtensionKit.SKSceneWallpaper.update(request: WallpaperExtensionKit.WallpaperUpdateRequest) -> ()
+WallpaperExtensionKit.SKSceneWallpaper.__allocating_init(request: WallpaperExtensionKit.WallpaperCreationRequest, scene: __C.SKScene, coordinator: __C.SKSceneDelegate?) async throws -> WallpaperExtensionKit.SKSceneWallpaper
+dispatch thunk of WallpaperExtensionKit.SKSceneWallpaper.__allocating_init(request: WallpaperExtensionKit.WallpaperCreationRequest, scene: __C.SKScene, coordinator: __C.SKSceneDelegate?) async throws -> WallpaperExtensionKit.SKSceneWallpaper
+async function pointer to dispatch thunk of WallpaperExtensionKit.SKSceneWallpaper.__allocating_init(request: WallpaperExtensionKit.WallpaperCreationRequest, scene: __C.SKScene, coordinator: __C.SKSceneDelegate?) async throws -> WallpaperExtensionKit.SKSceneWallpaper
+method descriptor for WallpaperExtensionKit.SKSceneWallpaper.__allocating_init(request: WallpaperExtensionKit.WallpaperCreationRequest, scene: __C.SKScene, coordinator: __C.SKSceneDelegate?) async throws -> WallpaperExtensionKit.SKSceneWallpaper
+async function pointer to WallpaperExtensionKit.SKSceneWallpaper.__allocating_init(request: WallpaperExtensionKit.WallpaperCreationRequest, scene: __C.SKScene, coordinator: __C.SKSceneDelegate?) async throws -> WallpaperExtensionKit.SKSceneWallpaper
+WallpaperExtensionKit.SKSceneWallpaper.init(request: WallpaperExtensionKit.WallpaperCreationRequest, scene: __C.SKScene, coordinator: __C.SKSceneDelegate?) async throws -> WallpaperExtensionKit.SKSceneWallpaper
+async function pointer to WallpaperExtensionKit.SKSceneWallpaper.init(request: WallpaperExtensionKit.WallpaperCreationRequest, scene: __C.SKScene, coordinator: __C.SKSceneDelegate?) async throws -> WallpaperExtensionKit.SKSceneWallpaper
+WallpaperExtensionKit.SKSceneWallpaper.snapshot() async throws -> WallpaperExtensionKit.WallpaperSnapshot
+async function pointer to WallpaperExtensionKit.SKSceneWallpaper.snapshot() async throws -> WallpaperExtensionKit.WallpaperSnapshot
+protocol conformance descriptor for WallpaperExtensionKit.SKSceneWallpaper : WallpaperExtensionKit.Wallpaper in WallpaperExtensionKit
+protocol witness table for WallpaperExtensionKit.SKSceneWallpaper : WallpaperExtensionKit.Wallpaper in WallpaperExtensionKit
+type metadata accessor for WallpaperExtensionKit.SKSceneWallpaper
+metaclass for WallpaperExtensionKit.SKSceneWallpaper
+nominal type descriptor for WallpaperExtensionKit.SKSceneWallpaper
+class metadata base offset for WallpaperExtensionKit.SKSceneWallpaper
+method lookup function for WallpaperExtensionKit.SKSceneWallpaper
+type metadata for WallpaperExtensionKit.SKSceneWallpaper
+WallpaperExtensionKit.SKSceneWallpaper.__deallocating_deinit
+WallpaperExtensionKit.SKSceneWallpaper.deinit
+WallpaperExtensionKit.ShuffleWallpaper.invalidate() -> ()
+WallpaperExtensionKit.ShuffleWallpaper.Environment.destination.modify : WallpaperExtensionKit.WallpaperDestination
+WallpaperExtensionKit.ShuffleWallpaper.Environment.destination.getter : WallpaperExtensionKit.WallpaperDestination
+property descriptor for WallpaperExtensionKit.ShuffleWallpaper.Environment.destination : WallpaperExtensionKit.WallpaperDestination
+WallpaperExtensionKit.ShuffleWallpaper.Environment.destination.setter : WallpaperExtensionKit.WallpaperDestination
+WallpaperExtensionKit.ShuffleWallpaper.Environment.activityState.modify : WallpaperExtensionKit.WallpaperActivityState
+WallpaperExtensionKit.ShuffleWallpaper.Environment.activityState.getter : WallpaperExtensionKit.WallpaperActivityState
+property descriptor for WallpaperExtensionKit.ShuffleWallpaper.Environment.activityState : WallpaperExtensionKit.WallpaperActivityState
+WallpaperExtensionKit.ShuffleWallpaper.Environment.activityState.setter : WallpaperExtensionKit.WallpaperActivityState
+WallpaperExtensionKit.ShuffleWallpaper.Environment.presentationMode.modify : WallpaperExtensionKit.WallpaperPresentationMode
+WallpaperExtensionKit.ShuffleWallpaper.Environment.presentationMode.getter : WallpaperExtensionKit.WallpaperPresentationMode
+property descriptor for WallpaperExtensionKit.ShuffleWallpaper.Environment.presentationMode : WallpaperExtensionKit.WallpaperPresentationMode
+WallpaperExtensionKit.ShuffleWallpaper.Environment.presentationMode.setter : WallpaperExtensionKit.WallpaperPresentationMode
+type metadata accessor for WallpaperExtensionKit.ShuffleWallpaper.Environment
+nominal type descriptor for WallpaperExtensionKit.ShuffleWallpaper.Environment
+WallpaperExtensionKit.ShuffleWallpaper.skipContent() async -> ()
+async function pointer to WallpaperExtensionKit.ShuffleWallpaper.skipContent() async -> ()
+WallpaperExtensionKit.ShuffleWallpaper.didReachLastItem.modify : (() -> ())?
+WallpaperExtensionKit.ShuffleWallpaper.didReachLastItem.getter : (() -> ())?
+property descriptor for WallpaperExtensionKit.ShuffleWallpaper.didReachLastItem : (() -> ())?
+WallpaperExtensionKit.ShuffleWallpaper.didReachLastItem.setter : (() -> ())?
+WallpaperExtensionKit.ShuffleWallpaper.layer.getter : __C.CALayer
+property descriptor for WallpaperExtensionKit.ShuffleWallpaper.layer : __C.CALayer
+WallpaperExtensionKit.ShuffleWallpaper.update(request: WallpaperExtensionKit.WallpaperUpdateRequest) async -> ()
+async function pointer to WallpaperExtensionKit.ShuffleWallpaper.update(request: WallpaperExtensionKit.WallpaperUpdateRequest) async -> ()
+WallpaperExtensionKit.ShuffleWallpaper.__allocating_init(request: WallpaperExtensionKit.WallpaperCreationRequest, host: WallpaperExtensionKit.WallpaperHostProxy, cyclerFactory: WallpaperExtensionKit.ShuffleCyclerFactory<C, B>, items: [B.T], trigger: WallpaperExtensionKit.ShuffleTrigger, shuffler: B, shouldPersistAndRestoreShuffleOrder: Swift.Bool, loader: C, backgroundColor: __C.CGColorRef, makeWallpaper: @Swift.MainActor (C.R, WallpaperExtensionKit.ShuffleWallpaper<A, B, C>.Environment) async throws -> A) async throws -> WallpaperExtensionKit.ShuffleWallpaper<A, B, C>
+dispatch thunk of WallpaperExtensionKit.ShuffleWallpaper.__allocating_init(request: WallpaperExtensionKit.WallpaperCreationRequest, host: WallpaperExtensionKit.WallpaperHostProxy, cyclerFactory: WallpaperExtensionKit.ShuffleCyclerFactory<C, B>, items: [B.T], trigger: WallpaperExtensionKit.ShuffleTrigger, shuffler: B, shouldPersistAndRestoreShuffleOrder: Swift.Bool, loader: C, backgroundColor: __C.CGColorRef, makeWallpaper: @Swift.MainActor (C.R, WallpaperExtensionKit.ShuffleWallpaper<A, B, C>.Environment) async throws -> A) async throws -> WallpaperExtensionKit.ShuffleWallpaper<A, B, C>
+async function pointer to dispatch thunk of WallpaperExtensionKit.ShuffleWallpaper.__allocating_init(request: WallpaperExtensionKit.WallpaperCreationRequest, host: WallpaperExtensionKit.WallpaperHostProxy, cyclerFactory: WallpaperExtensionKit.ShuffleCyclerFactory<C, B>, items: [B.T], trigger: WallpaperExtensionKit.ShuffleTrigger, shuffler: B, shouldPersistAndRestoreShuffleOrder: Swift.Bool, loader: C, backgroundColor: __C.CGColorRef, makeWallpaper: @Swift.MainActor (C.R, WallpaperExtensionKit.ShuffleWallpaper<A, B, C>.Environment) async throws -> A) async throws -> WallpaperExtensionKit.ShuffleWallpaper<A, B, C>
+method descriptor for WallpaperExtensionKit.ShuffleWallpaper.__allocating_init(request: WallpaperExtensionKit.WallpaperCreationRequest, host: WallpaperExtensionKit.WallpaperHostProxy, cyclerFactory: WallpaperExtensionKit.ShuffleCyclerFactory<C, B>, items: [B.T], trigger: WallpaperExtensionKit.ShuffleTrigger, shuffler: B, shouldPersistAndRestoreShuffleOrder: Swift.Bool, loader: C, backgroundColor: __C.CGColorRef, makeWallpaper: @Swift.MainActor (C.R, WallpaperExtensionKit.ShuffleWallpaper<A, B, C>.Environment) async throws -> A) async throws -> WallpaperExtensionKit.ShuffleWallpaper<A, B, C>
+async function pointer to WallpaperExtensionKit.ShuffleWallpaper.__allocating_init(request: WallpaperExtensionKit.WallpaperCreationRequest, host: WallpaperExtensionKit.WallpaperHostProxy, cyclerFactory: WallpaperExtensionKit.ShuffleCyclerFactory<C, B>, items: [B.T], trigger: WallpaperExtensionKit.ShuffleTrigger, shuffler: B, shouldPersistAndRestoreShuffleOrder: Swift.Bool, loader: C, backgroundColor: __C.CGColorRef, makeWallpaper: @Swift.MainActor (C.R, WallpaperExtensionKit.ShuffleWallpaper<A, B, C>.Environment) async throws -> A) async throws -> WallpaperExtensionKit.ShuffleWallpaper<A, B, C>
+WallpaperExtensionKit.ShuffleWallpaper.init(request: WallpaperExtensionKit.WallpaperCreationRequest, host: WallpaperExtensionKit.WallpaperHostProxy, cyclerFactory: WallpaperExtensionKit.ShuffleCyclerFactory<C, B>, items: [B.T], trigger: WallpaperExtensionKit.ShuffleTrigger, shuffler: B, shouldPersistAndRestoreShuffleOrder: Swift.Bool, loader: C, backgroundColor: __C.CGColorRef, makeWallpaper: @Swift.MainActor (C.R, WallpaperExtensionKit.ShuffleWallpaper<A, B, C>.Environment) async throws -> A) async throws -> WallpaperExtensionKit.ShuffleWallpaper<A, B, C>
+async function pointer to WallpaperExtensionKit.ShuffleWallpaper.init(request: WallpaperExtensionKit.WallpaperCreationRequest, host: WallpaperExtensionKit.WallpaperHostProxy, cyclerFactory: WallpaperExtensionKit.ShuffleCyclerFactory<C, B>, items: [B.T], trigger: WallpaperExtensionKit.ShuffleTrigger, shuffler: B, shouldPersistAndRestoreShuffleOrder: Swift.Bool, loader: C, backgroundColor: __C.CGColorRef, makeWallpaper: @Swift.MainActor (C.R, WallpaperExtensionKit.ShuffleWallpaper<A, B, C>.Environment) async throws -> A) async throws -> WallpaperExtensionKit.ShuffleWallpaper<A, B, C>
+WallpaperExtensionKit.ShuffleWallpaper.snapshot() async throws -> WallpaperExtensionKit.WallpaperSnapshot
+async function pointer to WallpaperExtensionKit.ShuffleWallpaper.snapshot() async throws -> WallpaperExtensionKit.WallpaperSnapshot
+type metadata accessor for WallpaperExtensionKit.ShuffleWallpaper
+nominal type descriptor for WallpaperExtensionKit.ShuffleWallpaper
+class metadata base offset for WallpaperExtensionKit.ShuffleWallpaper
+method lookup function for WallpaperExtensionKit.ShuffleWallpaper
+WallpaperExtensionKit.ShuffleWallpaper.__deallocating_deinit
+WallpaperExtensionKit.ShuffleWallpaper.deinit
+protocol conformance descriptor for WallpaperExtensionKit.ShuffleWallpaper<A, B, C> : WallpaperExtensionKit.SkippableWallpaper in WallpaperExtensionKit
+protocol witness table for WallpaperExtensionKit.ShuffleWallpaper<A, B, C> : WallpaperExtensionKit.SkippableWallpaper in WallpaperExtensionKit
+protocol conformance descriptor for WallpaperExtensionKit.ShuffleWallpaper<A, B, C> : WallpaperExtensionKit.Wallpaper in WallpaperExtensionKit
+protocol witness table for WallpaperExtensionKit.ShuffleWallpaper<A, B, C> : WallpaperExtensionKit.Wallpaper in WallpaperExtensionKit
+protocol descriptor for WallpaperExtensionKit.PlayableWallpaper
+dispatch thunk of WallpaperExtensionKit.PlayableWallpaper.playbackEndedStream.getter : Swift.AsyncStream<()>
+method descriptor for WallpaperExtensionKit.PlayableWallpaper.playbackEndedStream.getter : Swift.AsyncStream<()>
+base conformance descriptor for WallpaperExtensionKit.PlayableWallpaper: WallpaperExtensionKit.Wallpaper
+protocol requirements base descriptor for WallpaperExtensionKit.PlayableWallpaper
+WallpaperExtensionKit.SCNSceneWallpaper.invalidate() -> ()
+WallpaperExtensionKit.SCNSceneWallpaper.pointOfView(__C.SCNNode?) -> Self
+WallpaperExtensionKit.SCNSceneWallpaper.metalDisplayLink(_: __C.CAMetalDisplayLink, needsUpdate: __C.CAMetalDisplayLinkUpdate) -> ()
+WallpaperExtensionKit.SCNSceneWallpaper.autoenablesDefaultLighting(Swift.Bool) -> Self
+WallpaperExtensionKit.SCNSceneWallpaper.layer.getter : __C.CALayer
+property descriptor for WallpaperExtensionKit.SCNSceneWallpaper.layer : __C.CALayer
+WallpaperExtensionKit.SCNSceneWallpaper.update(request: WallpaperExtensionKit.WallpaperUpdateRequest) -> ()
+WallpaperExtensionKit.SCNSceneWallpaper.__allocating_init(request: WallpaperExtensionKit.WallpaperCreationRequest, scene: __C.SCNScene, usesSceneTimeBase: Swift.Bool, coordinator: WallpaperExtensionKit.SCNSceneWallpaperDelegate?) async throws -> WallpaperExtensionKit.SCNSceneWallpaper
+dispatch thunk of WallpaperExtensionKit.SCNSceneWallpaper.__allocating_init(request: WallpaperExtensionKit.WallpaperCreationRequest, scene: __C.SCNScene, usesSceneTimeBase: Swift.Bool, coordinator: WallpaperExtensionKit.SCNSceneWallpaperDelegate?) async throws -> WallpaperExtensionKit.SCNSceneWallpaper
+async function pointer to dispatch thunk of WallpaperExtensionKit.SCNSceneWallpaper.__allocating_init(request: WallpaperExtensionKit.WallpaperCreationRequest, scene: __C.SCNScene, usesSceneTimeBase: Swift.Bool, coordinator: WallpaperExtensionKit.SCNSceneWallpaperDelegate?) async throws -> WallpaperExtensionKit.SCNSceneWallpaper
+method descriptor for WallpaperExtensionKit.SCNSceneWallpaper.__allocating_init(request: WallpaperExtensionKit.WallpaperCreationRequest, scene: __C.SCNScene, usesSceneTimeBase: Swift.Bool, coordinator: WallpaperExtensionKit.SCNSceneWallpaperDelegate?) async throws -> WallpaperExtensionKit.SCNSceneWallpaper
+async function pointer to WallpaperExtensionKit.SCNSceneWallpaper.__allocating_init(request: WallpaperExtensionKit.WallpaperCreationRequest, scene: __C.SCNScene, usesSceneTimeBase: Swift.Bool, coordinator: WallpaperExtensionKit.SCNSceneWallpaperDelegate?) async throws -> WallpaperExtensionKit.SCNSceneWallpaper
+WallpaperExtensionKit.SCNSceneWallpaper.init(request: WallpaperExtensionKit.WallpaperCreationRequest, scene: __C.SCNScene, usesSceneTimeBase: Swift.Bool, coordinator: WallpaperExtensionKit.SCNSceneWallpaperDelegate?) async throws -> WallpaperExtensionKit.SCNSceneWallpaper
+async function pointer to WallpaperExtensionKit.SCNSceneWallpaper.init(request: WallpaperExtensionKit.WallpaperCreationRequest, scene: __C.SCNScene, usesSceneTimeBase: Swift.Bool, coordinator: WallpaperExtensionKit.SCNSceneWallpaperDelegate?) async throws -> WallpaperExtensionKit.SCNSceneWallpaper
+WallpaperExtensionKit.SCNSceneWallpaper.snapshot() async throws -> WallpaperExtensionKit.WallpaperSnapshot
+async function pointer to WallpaperExtensionKit.SCNSceneWallpaper.snapshot() async throws -> WallpaperExtensionKit.WallpaperSnapshot
+protocol conformance descriptor for WallpaperExtensionKit.SCNSceneWallpaper : WallpaperExtensionKit.Wallpaper in WallpaperExtensionKit
+protocol witness table for WallpaperExtensionKit.SCNSceneWallpaper : WallpaperExtensionKit.Wallpaper in WallpaperExtensionKit
+type metadata accessor for WallpaperExtensionKit.SCNSceneWallpaper
+metaclass for WallpaperExtensionKit.SCNSceneWallpaper
+nominal type descriptor for WallpaperExtensionKit.SCNSceneWallpaper
+class metadata base offset for WallpaperExtensionKit.SCNSceneWallpaper
+method lookup function for WallpaperExtensionKit.SCNSceneWallpaper
+type metadata for WallpaperExtensionKit.SCNSceneWallpaper
+WallpaperExtensionKit.SCNSceneWallpaper.__deallocating_deinit
+WallpaperExtensionKit.SCNSceneWallpaper.deinit
+protocol descriptor for WallpaperExtensionKit.SCNSceneWallpaperDelegate
+dispatch thunk of WallpaperExtensionKit.SCNSceneWallpaperDelegate.sceneWallpaper(_: WallpaperExtensionKit.SCNSceneWallpaper, willChangeActivityState: WallpaperExtensionKit.WallpaperActivityState) -> ()
+method descriptor for WallpaperExtensionKit.SCNSceneWallpaperDelegate.sceneWallpaper(_: WallpaperExtensionKit.SCNSceneWallpaper, willChangeActivityState: WallpaperExtensionKit.WallpaperActivityState) -> ()
+dispatch thunk of WallpaperExtensionKit.SCNSceneWallpaperDelegate.sceneWallpaper(_: WallpaperExtensionKit.SCNSceneWallpaper, willChangePresentationMode: WallpaperExtensionKit.WallpaperPresentationMode, animationDuration: Swift.Double) -> ()
+method descriptor for WallpaperExtensionKit.SCNSceneWallpaperDelegate.sceneWallpaper(_: WallpaperExtensionKit.SCNSceneWallpaper, willChangePresentationMode: WallpaperExtensionKit.WallpaperPresentationMode, animationDuration: Swift.Double) -> ()
+dispatch thunk of WallpaperExtensionKit.SCNSceneWallpaperDelegate.sceneWallpaper(_: WallpaperExtensionKit.SCNSceneWallpaper, willChangeSystemAppearance: WallpaperExtensionKit.WallpaperSystemAppearance) -> ()
+method descriptor for WallpaperExtensionKit.SCNSceneWallpaperDelegate.sceneWallpaper(_: WallpaperExtensionKit.SCNSceneWallpaper, willChangeSystemAppearance: WallpaperExtensionKit.WallpaperSystemAppearance) -> ()
+dispatch thunk of WallpaperExtensionKit.SCNSceneWallpaperDelegate.sceneWallpaperWillAppear(WallpaperExtensionKit.SCNSceneWallpaper) -> ()
+method descriptor for WallpaperExtensionKit.SCNSceneWallpaperDelegate.sceneWallpaperWillAppear(WallpaperExtensionKit.SCNSceneWallpaper) -> ()
+dispatch thunk of WallpaperExtensionKit.SCNSceneWallpaperDelegate.sceneWallpaperWillDisappear(WallpaperExtensionKit.SCNSceneWallpaper) -> ()
+method descriptor for WallpaperExtensionKit.SCNSceneWallpaperDelegate.sceneWallpaperWillDisappear(WallpaperExtensionKit.SCNSceneWallpaper) -> ()
+(extension in WallpaperExtensionKit):WallpaperExtensionKit.SCNSceneWallpaperDelegate.sceneWallpaper(_: WallpaperExtensionKit.SCNSceneWallpaper, willChangeActivityState: WallpaperExtensionKit.WallpaperActivityState) -> ()
+(extension in WallpaperExtensionKit):WallpaperExtensionKit.SCNSceneWallpaperDelegate.sceneWallpaper(_: WallpaperExtensionKit.SCNSceneWallpaper, willChangePresentationMode: WallpaperExtensionKit.WallpaperPresentationMode, animationDuration: Swift.Double) -> ()
+(extension in WallpaperExtensionKit):WallpaperExtensionKit.SCNSceneWallpaperDelegate.sceneWallpaper(_: WallpaperExtensionKit.SCNSceneWallpaper, willChangeSystemAppearance: WallpaperExtensionKit.WallpaperSystemAppearance) -> ()
+(extension in WallpaperExtensionKit):WallpaperExtensionKit.SCNSceneWallpaperDelegate.sceneWallpaperWillAppear(WallpaperExtensionKit.SCNSceneWallpaper) -> ()
+(extension in WallpaperExtensionKit):WallpaperExtensionKit.SCNSceneWallpaperDelegate.sceneWallpaperWillDisappear(WallpaperExtensionKit.SCNSceneWallpaper) -> ()
+protocol requirements base descriptor for WallpaperExtensionKit.SCNSceneWallpaperDelegate
+protocol descriptor for WallpaperExtensionKit.SkippableWallpaper
+dispatch thunk of WallpaperExtensionKit.SkippableWallpaper.skipContent() async -> ()
+async function pointer to dispatch thunk of WallpaperExtensionKit.SkippableWallpaper.skipContent() async -> ()
+method descriptor for WallpaperExtensionKit.SkippableWallpaper.skipContent() async -> ()
+base conformance descriptor for WallpaperExtensionKit.SkippableWallpaper: WallpaperExtensionKit.Wallpaper
+protocol requirements base descriptor for WallpaperExtensionKit.SkippableWallpaper
+protocol descriptor for WallpaperExtensionKit.Wallpaper
+dispatch thunk of WallpaperExtensionKit.Wallpaper.invalidate() -> ()
+method descriptor for WallpaperExtensionKit.Wallpaper.invalidate() -> ()
+dispatch thunk of WallpaperExtensionKit.Wallpaper.layer.getter : __C.CALayer
+method descriptor for WallpaperExtensionKit.Wallpaper.layer.getter : __C.CALayer
+dispatch thunk of WallpaperExtensionKit.Wallpaper.update(request: WallpaperExtensionKit.WallpaperUpdateRequest) async -> ()
+async function pointer to dispatch thunk of WallpaperExtensionKit.Wallpaper.update(request: WallpaperExtensionKit.WallpaperUpdateRequest) async -> ()
+method descriptor for WallpaperExtensionKit.Wallpaper.update(request: WallpaperExtensionKit.WallpaperUpdateRequest) async -> ()
+dispatch thunk of WallpaperExtensionKit.Wallpaper.snapshot() async throws -> WallpaperExtensionKit.WallpaperSnapshot
+async function pointer to dispatch thunk of WallpaperExtensionKit.Wallpaper.snapshot() async throws -> WallpaperExtensionKit.WallpaperSnapshot
+method descriptor for WallpaperExtensionKit.Wallpaper.snapshot() async throws -> WallpaperExtensionKit.WallpaperSnapshot
+(extension in WallpaperExtensionKit):WallpaperExtensionKit.Wallpaper.invalidate() -> ()
+protocol requirements base descriptor for WallpaperExtensionKit.Wallpaper
+WallpaperExtensionKit.WallpaperDescriptor.optionValues.getter : WallpaperTypes.WallpaperChoiceOptionValues?
+property descriptor for WallpaperExtensionKit.WallpaperDescriptor.optionValues : WallpaperTypes.WallpaperChoiceOptionValues?
+WallpaperExtensionKit.WallpaperDescriptor.configuration.getter : Foundation.Data
+property descriptor for WallpaperExtensionKit.WallpaperDescriptor.configuration : Foundation.Data
+static WallpaperExtensionKit.WallpaperDescriptor.== infix(WallpaperExtensionKit.WallpaperDescriptor, WallpaperExtensionKit.WallpaperDescriptor) -> Swift.Bool
+WallpaperExtensionKit.WallpaperDescriptor.init(files: [Foundation.URL], configuration: Foundation.Data, optionValues: WallpaperTypes.WallpaperChoiceOptionValues?) -> WallpaperExtensionKit.WallpaperDescriptor
+WallpaperExtensionKit.WallpaperDescriptor.files.getter : [Foundation.URL]
+property descriptor for WallpaperExtensionKit.WallpaperDescriptor.files : [Foundation.URL]
+type metadata accessor for WallpaperExtensionKit.WallpaperDescriptor
+nominal type descriptor for WallpaperExtensionKit.WallpaperDescriptor
+type metadata for WallpaperExtensionKit.WallpaperDescriptor
+protocol conformance descriptor for WallpaperExtensionKit.WallpaperDescriptor : Swift.Equatable in WallpaperExtensionKit
+WallpaperExtensionKit.WallpaperDestination.colorSpace.getter : __C.CGColorSpaceRef
+property descriptor for WallpaperExtensionKit.WallpaperDestination.colorSpace : __C.CGColorSpaceRef
+WallpaperExtensionKit.WallpaperDestination.metalDevice.getter : __C.MTLDevice?
+property descriptor for WallpaperExtensionKit.WallpaperDestination.metalDevice : __C.MTLDevice?
+WallpaperExtensionKit.WallpaperDestination.scaleFactor.getter : CoreGraphics.CGFloat
+property descriptor for WallpaperExtensionKit.WallpaperDestination.scaleFactor : CoreGraphics.CGFloat
+WallpaperExtensionKit.WallpaperDestination.directDisplayID.getter : Swift.UInt32?
+property descriptor for WallpaperExtensionKit.WallpaperDestination.directDisplayID : Swift.UInt32?
+static WallpaperExtensionKit.WallpaperDestination.== infix(WallpaperExtensionKit.WallpaperDestination, WallpaperExtensionKit.WallpaperDestination) -> Swift.Bool
+WallpaperExtensionKit.WallpaperDestination.init(from: Swift.Decoder) throws -> WallpaperExtensionKit.WallpaperDestination
+WallpaperExtensionKit.WallpaperDestination.init(size: __C.CGSize, colorSpace: __C.CGColorSpaceRef, scaleFactor: CoreGraphics.CGFloat, directDisplayID: Swift.UInt32?) -> WallpaperExtensionKit.WallpaperDestination
+WallpaperExtensionKit.WallpaperDestination.size.getter : __C.CGSize
+property descriptor for WallpaperExtensionKit.WallpaperDestination.size : __C.CGSize
+WallpaperExtensionKit.WallpaperDestination.encode(to: Swift.Encoder) throws -> ()
+type metadata accessor for WallpaperExtensionKit.WallpaperDestination
+nominal type descriptor for WallpaperExtensionKit.WallpaperDestination
+type metadata for WallpaperExtensionKit.WallpaperDestination
+protocol conformance descriptor for WallpaperExtensionKit.WallpaperDestination : Swift.Encodable in WallpaperExtensionKit
+protocol conformance descriptor for WallpaperExtensionKit.WallpaperDestination : Swift.Equatable in WallpaperExtensionKit
+protocol conformance descriptor for WallpaperExtensionKit.WallpaperDestination : Swift.Decodable in WallpaperExtensionKit
+WallpaperExtensionKit.WallpaperActivityState.description.getter : Swift.String
+property descriptor for WallpaperExtensionKit.WallpaperActivityState.description : Swift.String
+static WallpaperExtensionKit.WallpaperActivityState.== infix(WallpaperExtensionKit.WallpaperActivityState, WallpaperExtensionKit.WallpaperActivityState) -> Swift.Bool
+WallpaperExtensionKit.WallpaperActivityState.init(from: Swift.Decoder) throws -> WallpaperExtensionKit.WallpaperActivityState
+WallpaperExtensionKit.WallpaperActivityState.hash(into: inout Swift.Hasher) -> ()
+WallpaperExtensionKit.WallpaperActivityState.encode(to: Swift.Encoder) throws -> ()
+WallpaperExtensionKit.WallpaperActivityState.hashValue.getter : Swift.Int
+property descriptor for WallpaperExtensionKit.WallpaperActivityState.hashValue : Swift.Int
+type metadata accessor for WallpaperExtensionKit.WallpaperActivityState
+nominal type descriptor for WallpaperExtensionKit.WallpaperActivityState
+type metadata for WallpaperExtensionKit.WallpaperActivityState
+protocol conformance descriptor for WallpaperExtensionKit.WallpaperActivityState : Swift.Encodable in WallpaperExtensionKit
+protocol conformance descriptor for WallpaperExtensionKit.WallpaperActivityState : Swift.Hashable in WallpaperExtensionKit
+protocol conformance descriptor for WallpaperExtensionKit.WallpaperActivityState : Swift.Equatable in WallpaperExtensionKit
+protocol conformance descriptor for WallpaperExtensionKit.WallpaperActivityState : Swift.Decodable in WallpaperExtensionKit
+protocol conformance descriptor for WallpaperExtensionKit.WallpaperActivityState : Swift.CustomStringConvertible in WallpaperExtensionKit
+enum case for WallpaperExtensionKit.WallpaperSnapshotError.unsupported(WallpaperExtensionKit.WallpaperSnapshotError.Type) -> WallpaperExtensionKit.WallpaperSnapshotError
+static WallpaperExtensionKit.WallpaperSnapshotError.== infix(WallpaperExtensionKit.WallpaperSnapshotError, WallpaperExtensionKit.WallpaperSnapshotError) -> Swift.Bool
+WallpaperExtensionKit.WallpaperSnapshotError.hash(into: inout Swift.Hasher) -> ()
+WallpaperExtensionKit.WallpaperSnapshotError.hashValue.getter : Swift.Int
+property descriptor for WallpaperExtensionKit.WallpaperSnapshotError.hashValue : Swift.Int
+type metadata accessor for WallpaperExtensionKit.WallpaperSnapshotError
+nominal type descriptor for WallpaperExtensionKit.WallpaperSnapshotError
+type metadata for WallpaperExtensionKit.WallpaperSnapshotError
+protocol conformance descriptor for WallpaperExtensionKit.WallpaperSnapshotError : Swift.Hashable in WallpaperExtensionKit
+protocol conformance descriptor for WallpaperExtensionKit.WallpaperSnapshotError : Swift.Equatable in WallpaperExtensionKit
+protocol conformance descriptor for WallpaperExtensionKit.WallpaperSnapshotError : Swift.Error in WallpaperExtensionKit
+WallpaperExtensionKit.WallpaperUpdateRequest.destination.getter : WallpaperExtensionKit.WallpaperDestination
+property descriptor for WallpaperExtensionKit.WallpaperUpdateRequest.destination : WallpaperExtensionKit.WallpaperDestination
+WallpaperExtensionKit.WallpaperUpdateRequest.activityState.getter : WallpaperExtensionKit.WallpaperActivityState
+property descriptor for WallpaperExtensionKit.WallpaperUpdateRequest.activityState : WallpaperExtensionKit.WallpaperActivityState
+WallpaperExtensionKit.WallpaperUpdateRequest.debugBackgrounds.getter : Swift.Bool
+property descriptor for WallpaperExtensionKit.WallpaperUpdateRequest.debugBackgrounds : Swift.Bool
+WallpaperExtensionKit.WallpaperUpdateRequest.init(presentationMode: WallpaperExtensionKit.WallpaperPresentationMode, activityState: WallpaperExtensionKit.WallpaperActivityState, systemAppearance: WallpaperExtensionKit.WallpaperSystemAppearance, destination: WallpaperExtensionKit.WallpaperDestination, debugBackgrounds: Swift.Bool) -> WallpaperExtensionKit.WallpaperUpdateRequest
+WallpaperExtensionKit.WallpaperUpdateRequest.presentationMode.getter : WallpaperExtensionKit.WallpaperPresentationMode
+property descriptor for WallpaperExtensionKit.WallpaperUpdateRequest.presentationMode : WallpaperExtensionKit.WallpaperPresentationMode
+WallpaperExtensionKit.WallpaperUpdateRequest.systemAppearance.getter : WallpaperExtensionKit.WallpaperSystemAppearance
+property descriptor for WallpaperExtensionKit.WallpaperUpdateRequest.systemAppearance : WallpaperExtensionKit.WallpaperSystemAppearance
+static WallpaperExtensionKit.WallpaperUpdateRequest.== infix(WallpaperExtensionKit.WallpaperUpdateRequest, WallpaperExtensionKit.WallpaperUpdateRequest) -> Swift.Bool
+WallpaperExtensionKit.WallpaperUpdateRequest.init(from: Swift.Decoder) throws -> WallpaperExtensionKit.WallpaperUpdateRequest
+WallpaperExtensionKit.WallpaperUpdateRequest.encode(to: Swift.Encoder) throws -> ()
+type metadata accessor for WallpaperExtensionKit.WallpaperUpdateRequest
+nominal type descriptor for WallpaperExtensionKit.WallpaperUpdateRequest
+type metadata for WallpaperExtensionKit.WallpaperUpdateRequest
+protocol conformance descriptor for WallpaperExtensionKit.WallpaperUpdateRequest : Swift.Encodable in WallpaperExtensionKit
+protocol conformance descriptor for WallpaperExtensionKit.WallpaperUpdateRequest : Swift.Equatable in WallpaperExtensionKit
+protocol conformance descriptor for WallpaperExtensionKit.WallpaperUpdateRequest : Swift.Decodable in WallpaperExtensionKit
+static WallpaperExtensionKit.WallpaperShuffleOptions.shuffleOptions.getter : [WallpaperTypes.WallpaperOption]
+property descriptor for static WallpaperExtensionKit.WallpaperShuffleOptions.shuffleOptions : [WallpaperTypes.WallpaperOption]
+type metadata accessor for WallpaperExtensionKit.WallpaperShuffleOptions
+nominal type descriptor for WallpaperExtensionKit.WallpaperShuffleOptions
+type metadata for WallpaperExtensionKit.WallpaperShuffleOptions
+WallpaperExtensionKit.WallpaperCreationRequest.init(descriptor: WallpaperExtensionKit.WallpaperDescriptor, cacheDirectory: Foundation.URL?, destination: WallpaperExtensionKit.WallpaperDestination, isPreview: Swift.Bool, presentationMode: WallpaperExtensionKit.WallpaperPresentationMode, activityState: WallpaperExtensionKit.WallpaperActivityState, systemAppearance: WallpaperExtensionKit.WallpaperSystemAppearance, debugBackgrounds: Swift.Bool) -> WallpaperExtensionKit.WallpaperCreationRequest
+WallpaperExtensionKit.WallpaperCreationRequest.descriptor.getter : WallpaperExtensionKit.WallpaperDescriptor
+property descriptor for WallpaperExtensionKit.WallpaperCreationRequest.descriptor : WallpaperExtensionKit.WallpaperDescriptor
+WallpaperExtensionKit.WallpaperCreationRequest.destination.getter : WallpaperExtensionKit.WallpaperDestination
+property descriptor for WallpaperExtensionKit.WallpaperCreationRequest.destination : WallpaperExtensionKit.WallpaperDestination
+WallpaperExtensionKit.WallpaperCreationRequest.activityState.getter : WallpaperExtensionKit.WallpaperActivityState
+property descriptor for WallpaperExtensionKit.WallpaperCreationRequest.activityState : WallpaperExtensionKit.WallpaperActivityState
+WallpaperExtensionKit.WallpaperCreationRequest.cacheDirectory.getter : Foundation.URL?
+property descriptor for WallpaperExtensionKit.WallpaperCreationRequest.cacheDirectory : Foundation.URL?
+WallpaperExtensionKit.WallpaperCreationRequest.debugBackgrounds.getter : Swift.Bool
+property descriptor for WallpaperExtensionKit.WallpaperCreationRequest.debugBackgrounds : Swift.Bool
+WallpaperExtensionKit.WallpaperCreationRequest.presentationMode.getter : WallpaperExtensionKit.WallpaperPresentationMode
+property descriptor for WallpaperExtensionKit.WallpaperCreationRequest.presentationMode : WallpaperExtensionKit.WallpaperPresentationMode
+WallpaperExtensionKit.WallpaperCreationRequest.systemAppearance.getter : WallpaperExtensionKit.WallpaperSystemAppearance
+property descriptor for WallpaperExtensionKit.WallpaperCreationRequest.systemAppearance : WallpaperExtensionKit.WallpaperSystemAppearance
+static WallpaperExtensionKit.WallpaperCreationRequest.== infix(WallpaperExtensionKit.WallpaperCreationRequest, WallpaperExtensionKit.WallpaperCreationRequest) -> Swift.Bool
+WallpaperExtensionKit.WallpaperCreationRequest.isPreview.getter : Swift.Bool
+property descriptor for WallpaperExtensionKit.WallpaperCreationRequest.isPreview : Swift.Bool
+type metadata accessor for WallpaperExtensionKit.WallpaperCreationRequest
+nominal type descriptor for WallpaperExtensionKit.WallpaperCreationRequest
+type metadata for WallpaperExtensionKit.WallpaperCreationRequest
+protocol conformance descriptor for WallpaperExtensionKit.WallpaperCreationRequest : Swift.Equatable in WallpaperExtensionKit
+enum case for WallpaperExtensionKit.WallpaperDestinationError.metalDeviceNotFound(WallpaperExtensionKit.WallpaperDestinationError.Type) -> WallpaperExtensionKit.WallpaperDestinationError
+static WallpaperExtensionKit.WallpaperDestinationError.== infix(WallpaperExtensionKit.WallpaperDestinationError, WallpaperExtensionKit.WallpaperDestinationError) -> Swift.Bool
+WallpaperExtensionKit.WallpaperDestinationError.hash(into: inout Swift.Hasher) -> ()
+WallpaperExtensionKit.WallpaperDestinationError.hashValue.getter : Swift.Int
+property descriptor for WallpaperExtensionKit.WallpaperDestinationError.hashValue : Swift.Int
+type metadata accessor for WallpaperExtensionKit.WallpaperDestinationError
+nominal type descriptor for WallpaperExtensionKit.WallpaperDestinationError
+type metadata for WallpaperExtensionKit.WallpaperDestinationError
+protocol conformance descriptor for WallpaperExtensionKit.WallpaperDestinationError : Swift.Hashable in WallpaperExtensionKit
+protocol conformance descriptor for WallpaperExtensionKit.WallpaperDestinationError : Swift.Equatable in WallpaperExtensionKit
+protocol conformance descriptor for WallpaperExtensionKit.WallpaperDestinationError : Swift.Error in WallpaperExtensionKit
+WallpaperExtensionKit.WallpaperPresentationMode.description.getter : Swift.String
+property descriptor for WallpaperExtensionKit.WallpaperPresentationMode.description : Swift.String
+static WallpaperExtensionKit.WallpaperPresentationMode.== infix(WallpaperExtensionKit.WallpaperPresentationMode, WallpaperExtensionKit.WallpaperPresentationMode) -> Swift.Bool
+WallpaperExtensionKit.WallpaperPresentationMode.init(from: Swift.Decoder) throws -> WallpaperExtensionKit.WallpaperPresentationMode
+WallpaperExtensionKit.WallpaperPresentationMode.hash(into: inout Swift.Hasher) -> ()
+WallpaperExtensionKit.WallpaperPresentationMode.encode(to: Swift.Encoder) throws -> ()
+WallpaperExtensionKit.WallpaperPresentationMode.hashValue.getter : Swift.Int
+property descriptor for WallpaperExtensionKit.WallpaperPresentationMode.hashValue : Swift.Int
+type metadata accessor for WallpaperExtensionKit.WallpaperPresentationMode
+nominal type descriptor for WallpaperExtensionKit.WallpaperPresentationMode
+type metadata for WallpaperExtensionKit.WallpaperPresentationMode
+protocol conformance descriptor for WallpaperExtensionKit.WallpaperPresentationMode : Swift.Encodable in WallpaperExtensionKit
+protocol conformance descriptor for WallpaperExtensionKit.WallpaperPresentationMode : Swift.Hashable in WallpaperExtensionKit
+protocol conformance descriptor for WallpaperExtensionKit.WallpaperPresentationMode : Swift.Equatable in WallpaperExtensionKit
+protocol conformance descriptor for WallpaperExtensionKit.WallpaperPresentationMode : Swift.Decodable in WallpaperExtensionKit
+protocol conformance descriptor for WallpaperExtensionKit.WallpaperPresentationMode : Swift.CustomStringConvertible in WallpaperExtensionKit
+WallpaperExtensionKit.WallpaperSystemAppearance.description.getter : Swift.String
+property descriptor for WallpaperExtensionKit.WallpaperSystemAppearance.description : Swift.String
+static WallpaperExtensionKit.WallpaperSystemAppearance.== infix(WallpaperExtensionKit.WallpaperSystemAppearance, WallpaperExtensionKit.WallpaperSystemAppearance) -> Swift.Bool
+WallpaperExtensionKit.WallpaperSystemAppearance.init(from: Swift.Decoder) throws -> WallpaperExtensionKit.WallpaperSystemAppearance
+WallpaperExtensionKit.WallpaperSystemAppearance.hash(into: inout Swift.Hasher) -> ()
+WallpaperExtensionKit.WallpaperSystemAppearance.encode(to: Swift.Encoder) throws -> ()
+WallpaperExtensionKit.WallpaperSystemAppearance.hashValue.getter : Swift.Int
+property descriptor for WallpaperExtensionKit.WallpaperSystemAppearance.hashValue : Swift.Int
+type metadata accessor for WallpaperExtensionKit.WallpaperSystemAppearance
+nominal type descriptor for WallpaperExtensionKit.WallpaperSystemAppearance
+type metadata for WallpaperExtensionKit.WallpaperSystemAppearance
+protocol conformance descriptor for WallpaperExtensionKit.WallpaperSystemAppearance : Swift.Encodable in WallpaperExtensionKit
+protocol conformance descriptor for WallpaperExtensionKit.WallpaperSystemAppearance : Swift.Hashable in WallpaperExtensionKit
+protocol conformance descriptor for WallpaperExtensionKit.WallpaperSystemAppearance : Swift.Equatable in WallpaperExtensionKit
+protocol conformance descriptor for WallpaperExtensionKit.WallpaperSystemAppearance : Swift.Decodable in WallpaperExtensionKit
+protocol conformance descriptor for WallpaperExtensionKit.WallpaperSystemAppearance : Swift.CustomStringConvertible in WallpaperExtensionKit
+static WallpaperExtensionKit.WallpaperID.== infix(WallpaperExtensionKit.WallpaperID, WallpaperExtensionKit.WallpaperID) -> Swift.Bool
+WallpaperExtensionKit.WallpaperID.id.getter : Foundation.UUID
+property descriptor for WallpaperExtensionKit.WallpaperID.id : Foundation.UUID
+WallpaperExtensionKit.WallpaperID.init(id: Foundation.UUID) -> WallpaperExtensionKit.WallpaperID
+WallpaperExtensionKit.WallpaperID.init(from: Swift.Decoder) throws -> WallpaperExtensionKit.WallpaperID
+WallpaperExtensionKit.WallpaperID.hash(into: inout Swift.Hasher) -> ()
+WallpaperExtensionKit.WallpaperID.encode(to: Swift.Encoder) throws -> ()
+WallpaperExtensionKit.WallpaperID.hashValue.getter : Swift.Int
+property descriptor for WallpaperExtensionKit.WallpaperID.hashValue : Swift.Int
+type metadata accessor for WallpaperExtensionKit.WallpaperID
+nominal type descriptor for WallpaperExtensionKit.WallpaperID
+type metadata for WallpaperExtensionKit.WallpaperID
+protocol conformance descriptor for WallpaperExtensionKit.WallpaperID : Swift.Encodable in WallpaperExtensionKit
+protocol conformance descriptor for WallpaperExtensionKit.WallpaperID : Swift.Hashable in WallpaperExtensionKit
+protocol conformance descriptor for WallpaperExtensionKit.WallpaperID : Swift.Equatable in WallpaperExtensionKit
+protocol conformance descriptor for WallpaperExtensionKit.WallpaperID : Swift.Decodable in WallpaperExtensionKit
+protocol conformance descriptor for WallpaperExtensionKit.WallpaperID : Swift.Identifiable in WallpaperExtensionKit
+protocol descriptor for WallpaperExtensionKit.WallpaperHost
+dispatch thunk of WallpaperExtensionKit.WallpaperHost.ping(from: WallpaperExtensionKit.WallpaperProxy) async -> ()
+async function pointer to dispatch thunk of WallpaperExtensionKit.WallpaperHost.ping(from: WallpaperExtensionKit.WallpaperProxy) async -> ()
+method descriptor for WallpaperExtensionKit.WallpaperHost.ping(from: WallpaperExtensionKit.WallpaperProxy) async -> ()
+dispatch thunk of WallpaperExtensionKit.WallpaperHost.didFail(from: WallpaperExtensionKit.WallpaperProxy, with: Swift.Error) async -> ()
+async function pointer to dispatch thunk of WallpaperExtensionKit.WallpaperHost.didFail(from: WallpaperExtensionKit.WallpaperProxy, with: Swift.Error) async -> ()
+method descriptor for WallpaperExtensionKit.WallpaperHost.didFail(from: WallpaperExtensionKit.WallpaperProxy, with: Swift.Error) async -> ()
+protocol requirements base descriptor for WallpaperExtensionKit.WallpaperHost
+WallpaperExtensionKit.WallpaperProxy.invalidateWallpaper() -> ()
+WallpaperExtensionKit.WallpaperProxy.wallpaperExtension.getter : WallpaperExtensionKit.WallpaperExtensionProxy
+property descriptor for WallpaperExtensionKit.WallpaperProxy.wallpaperExtension : WallpaperExtensionKit.WallpaperExtensionProxy
+WallpaperExtensionKit.WallpaperProxy.descriptor.getter : WallpaperExtensionKit.WallpaperDescriptor
+property descriptor for WallpaperExtensionKit.WallpaperProxy.descriptor : WallpaperExtensionKit.WallpaperDescriptor
+WallpaperExtensionKit.WallpaperProxy.destination.getter : WallpaperExtensionKit.WallpaperDestination
+property descriptor for WallpaperExtensionKit.WallpaperProxy.destination : WallpaperExtensionKit.WallpaperDestination
+WallpaperExtensionKit.WallpaperProxy.activityState.getter : WallpaperExtensionKit.WallpaperActivityState
+property descriptor for WallpaperExtensionKit.WallpaperProxy.activityState : WallpaperExtensionKit.WallpaperActivityState
+WallpaperExtensionKit.WallpaperProxy.presentationMode.getter : WallpaperExtensionKit.WallpaperPresentationMode
+property descriptor for WallpaperExtensionKit.WallpaperProxy.presentationMode : WallpaperExtensionKit.WallpaperPresentationMode
+WallpaperExtensionKit.WallpaperProxy.skipShuffledContent() async throws -> ()
+async function pointer to WallpaperExtensionKit.WallpaperProxy.skipShuffledContent() async throws -> ()
+WallpaperExtensionKit.WallpaperProxy.canSkipShuffledContent() async throws -> Swift.Bool
+async function pointer to WallpaperExtensionKit.WallpaperProxy.canSkipShuffledContent() async throws -> Swift.Bool
+WallpaperExtensionKit.WallpaperProxy.host.getter : WallpaperExtensionKit.WallpaperHost
+property descriptor for WallpaperExtensionKit.WallpaperProxy.host : WallpaperExtensionKit.WallpaperHost
+WallpaperExtensionKit.WallpaperProxy.layer.modify : __C.CALayer
+WallpaperExtensionKit.WallpaperProxy.layer.getter : __C.CALayer
+property descriptor for WallpaperExtensionKit.WallpaperProxy.layer : __C.CALayer
+WallpaperExtensionKit.WallpaperProxy.layer.setter : __C.CALayer
+WallpaperExtensionKit.WallpaperProxy.update(request: WallpaperExtensionKit.WallpaperUpdateRequest) async -> ()
+async function pointer to WallpaperExtensionKit.WallpaperProxy.update(request: WallpaperExtensionKit.WallpaperUpdateRequest) async -> ()
+WallpaperExtensionKit.WallpaperProxy.didFail(with: Swift.Error) async -> ()
+async function pointer to WallpaperExtensionKit.WallpaperProxy.didFail(with: Swift.Error) async -> ()
+WallpaperExtensionKit.WallpaperProxy.snapshot() async throws -> WallpaperExtensionKit.WallpaperSnapshot
+async function pointer to WallpaperExtensionKit.WallpaperProxy.snapshot() async throws -> WallpaperExtensionKit.WallpaperSnapshot
+type metadata accessor for WallpaperExtensionKit.WallpaperProxy
+metaclass for WallpaperExtensionKit.WallpaperProxy
+nominal type descriptor for WallpaperExtensionKit.WallpaperProxy
+class metadata base offset for WallpaperExtensionKit.WallpaperProxy
+method lookup function for WallpaperExtensionKit.WallpaperProxy
+type metadata for WallpaperExtensionKit.WallpaperProxy
+WallpaperExtensionKit.WallpaperProxy.__deallocating_deinit
+WallpaperExtensionKit.WallpaperProxy.deinit
+protocol descriptor for WallpaperExtensionKit.WallpaperScene
+dispatch thunk of WallpaperExtensionKit.WallpaperScene.willRemove(from: WallpaperExtensionKit.SKSceneWallpaper) -> ()
+method descriptor for WallpaperExtensionKit.WallpaperScene.willRemove(from: WallpaperExtensionKit.SKSceneWallpaper) -> ()
+dispatch thunk of WallpaperExtensionKit.WallpaperScene.willChangeActivityState(WallpaperExtensionKit.WallpaperActivityState) -> ()
+method descriptor for WallpaperExtensionKit.WallpaperScene.willChangeActivityState(WallpaperExtensionKit.WallpaperActivityState) -> ()
+dispatch thunk of WallpaperExtensionKit.WallpaperScene.willChangePresentationMode(_: WallpaperExtensionKit.WallpaperPresentationMode, animationDuration: Swift.Double) -> ()
+method descriptor for WallpaperExtensionKit.WallpaperScene.willChangePresentationMode(_: WallpaperExtensionKit.WallpaperPresentationMode, animationDuration: Swift.Double) -> ()
+dispatch thunk of WallpaperExtensionKit.WallpaperScene.willChangeSystemAppearance(WallpaperExtensionKit.WallpaperSystemAppearance) -> ()
+method descriptor for WallpaperExtensionKit.WallpaperScene.willChangeSystemAppearance(WallpaperExtensionKit.WallpaperSystemAppearance) -> ()
+dispatch thunk of WallpaperExtensionKit.WallpaperScene.didMove(to: WallpaperExtensionKit.SKSceneWallpaper) -> ()
+method descriptor for WallpaperExtensionKit.WallpaperScene.didMove(to: WallpaperExtensionKit.SKSceneWallpaper) -> ()
+(extension in WallpaperExtensionKit):WallpaperExtensionKit.WallpaperScene.willRemove(from: WallpaperExtensionKit.SKSceneWallpaper) -> ()
+(extension in WallpaperExtensionKit):WallpaperExtensionKit.WallpaperScene.willChangeActivityState(WallpaperExtensionKit.WallpaperActivityState) -> ()
+(extension in WallpaperExtensionKit):WallpaperExtensionKit.WallpaperScene.willChangePresentationMode(_: WallpaperExtensionKit.WallpaperPresentationMode, animationDuration: Swift.Double) -> ()
+(extension in WallpaperExtensionKit):WallpaperExtensionKit.WallpaperScene.willChangeSystemAppearance(WallpaperExtensionKit.WallpaperSystemAppearance) -> ()
+(extension in WallpaperExtensionKit):WallpaperExtensionKit.WallpaperScene.didMove(to: WallpaperExtensionKit.SKSceneWallpaper) -> ()
+protocol requirements base descriptor for WallpaperExtensionKit.WallpaperScene
+WallpaperExtensionKit.WallpaperContext.init(descriptor: WallpaperExtensionKit.WallpaperDescriptor, destination: WallpaperExtensionKit.WallpaperDestination, presentationMode: WallpaperExtensionKit.WallpaperPresentationMode, activityState: WallpaperExtensionKit.WallpaperActivityState) -> WallpaperExtensionKit.WallpaperContext
+WallpaperExtensionKit.WallpaperContext.descriptor.getter : WallpaperExtensionKit.WallpaperDescriptor
+property descriptor for WallpaperExtensionKit.WallpaperContext.descriptor : WallpaperExtensionKit.WallpaperDescriptor
+WallpaperExtensionKit.WallpaperContext.destination.modify : WallpaperExtensionKit.WallpaperDestination
+WallpaperExtensionKit.WallpaperContext.destination.getter : WallpaperExtensionKit.WallpaperDestination
+property descriptor for WallpaperExtensionKit.WallpaperContext.destination : WallpaperExtensionKit.WallpaperDestination
+WallpaperExtensionKit.WallpaperContext.destination.setter : WallpaperExtensionKit.WallpaperDestination
+WallpaperExtensionKit.WallpaperContext.activityState.modify : WallpaperExtensionKit.WallpaperActivityState
+WallpaperExtensionKit.WallpaperContext.activityState.getter : WallpaperExtensionKit.WallpaperActivityState
+property descriptor for WallpaperExtensionKit.WallpaperContext.activityState : WallpaperExtensionKit.WallpaperActivityState
+WallpaperExtensionKit.WallpaperContext.activityState.setter : WallpaperExtensionKit.WallpaperActivityState
+WallpaperExtensionKit.WallpaperContext.presentationMode.modify : WallpaperExtensionKit.WallpaperPresentationMode
+WallpaperExtensionKit.WallpaperContext.presentationMode.getter : WallpaperExtensionKit.WallpaperPresentationMode
+property descriptor for WallpaperExtensionKit.WallpaperContext.presentationMode : WallpaperExtensionKit.WallpaperPresentationMode
+WallpaperExtensionKit.WallpaperContext.presentationMode.setter : WallpaperExtensionKit.WallpaperPresentationMode
+static WallpaperExtensionKit.WallpaperContext.== infix(WallpaperExtensionKit.WallpaperContext, WallpaperExtensionKit.WallpaperContext) -> Swift.Bool
+type metadata accessor for WallpaperExtensionKit.WallpaperContext
+nominal type descriptor for WallpaperExtensionKit.WallpaperContext
+type metadata for WallpaperExtensionKit.WallpaperContext
+protocol conformance descriptor for WallpaperExtensionKit.WallpaperContext : Swift.Equatable in WallpaperExtensionKit
+protocol descriptor for WallpaperExtensionKit.WallpaperTrigger
+dispatch thunk of WallpaperExtensionKit.WallpaperTrigger.imageIndex.getter : Swift.Int
+method descriptor for WallpaperExtensionKit.WallpaperTrigger.imageIndex.getter : Swift.Int
+dispatch thunk of WallpaperExtensionKit.WallpaperTrigger.activityState.modify : WallpaperExtensionKit.WallpaperActivityState
+method descriptor for WallpaperExtensionKit.WallpaperTrigger.activityState.modify : WallpaperExtensionKit.WallpaperActivityState
+dispatch thunk of WallpaperExtensionKit.WallpaperTrigger.activityState.getter : WallpaperExtensionKit.WallpaperActivityState
+method descriptor for WallpaperExtensionKit.WallpaperTrigger.activityState.getter : WallpaperExtensionKit.WallpaperActivityState
+dispatch thunk of WallpaperExtensionKit.WallpaperTrigger.activityState.setter : WallpaperExtensionKit.WallpaperActivityState
+method descriptor for WallpaperExtensionKit.WallpaperTrigger.activityState.setter : WallpaperExtensionKit.WallpaperActivityState
+dispatch thunk of WallpaperExtensionKit.WallpaperTrigger.systemAppearance.modify : WallpaperExtensionKit.WallpaperSystemAppearance
+method descriptor for WallpaperExtensionKit.WallpaperTrigger.systemAppearance.modify : WallpaperExtensionKit.WallpaperSystemAppearance
+dispatch thunk of WallpaperExtensionKit.WallpaperTrigger.systemAppearance.getter : WallpaperExtensionKit.WallpaperSystemAppearance
+method descriptor for WallpaperExtensionKit.WallpaperTrigger.systemAppearance.getter : WallpaperExtensionKit.WallpaperSystemAppearance
+dispatch thunk of WallpaperExtensionKit.WallpaperTrigger.systemAppearance.setter : WallpaperExtensionKit.WallpaperSystemAppearance
+method descriptor for WallpaperExtensionKit.WallpaperTrigger.systemAppearance.setter : WallpaperExtensionKit.WallpaperSystemAppearance
+dispatch thunk of WallpaperExtensionKit.WallpaperTrigger.arm() -> ()
+method descriptor for WallpaperExtensionKit.WallpaperTrigger.arm() -> ()
+dispatch thunk of WallpaperExtensionKit.WallpaperTrigger.disarm() -> ()
+method descriptor for WallpaperExtensionKit.WallpaperTrigger.disarm() -> ()
+protocol requirements base descriptor for WallpaperExtensionKit.WallpaperTrigger
+WallpaperExtensionKit.WallpaperSnapshot.init(size: __C.CGSize, drawingHandler: (__C.CGContextRef) throws -> ()) throws -> WallpaperExtensionKit.WallpaperSnapshot
+WallpaperExtensionKit.WallpaperSnapshot.init(image: __C.CGImageRef) throws -> WallpaperExtensionKit.WallpaperSnapshot
+WallpaperExtensionKit.WallpaperSnapshot.init(surface: __C.IOSurfaceRef) -> WallpaperExtensionKit.WallpaperSnapshot
+WallpaperExtensionKit.WallpaperSnapshot.surface.getter : __C.IOSurfaceRef
+property descriptor for WallpaperExtensionKit.WallpaperSnapshot.surface : __C.IOSurfaceRef
+type metadata accessor for WallpaperExtensionKit.WallpaperSnapshot
+nominal type descriptor for WallpaperExtensionKit.WallpaperSnapshot
+type metadata for WallpaperExtensionKit.WallpaperSnapshot
+protocol descriptor for WallpaperExtensionKit.WallpaperHostProxy
+dispatch thunk of WallpaperExtensionKit.WallpaperHostProxy.invalidateSnapshots() async throws -> ()
+async function pointer to dispatch thunk of WallpaperExtensionKit.WallpaperHostProxy.invalidateSnapshots() async throws -> ()
+method descriptor for WallpaperExtensionKit.WallpaperHostProxy.invalidateSnapshots() async throws -> ()
+dispatch thunk of WallpaperExtensionKit.WallpaperHostProxy.requestReadOnlyAccess(to: Foundation.URL) async throws -> WallpaperExtensionKit.SecurityScopedURLAccessToken
+async function pointer to dispatch thunk of WallpaperExtensionKit.WallpaperHostProxy.requestReadOnlyAccess(to: Foundation.URL) async throws -> WallpaperExtensionKit.SecurityScopedURLAccessToken
+method descriptor for WallpaperExtensionKit.WallpaperHostProxy.requestReadOnlyAccess(to: Foundation.URL) async throws -> WallpaperExtensionKit.SecurityScopedURLAccessToken
+dispatch thunk of WallpaperExtensionKit.WallpaperHostProxy.ping() async -> ()
+async function pointer to dispatch thunk of WallpaperExtensionKit.WallpaperHostProxy.ping() async -> ()
+method descriptor for WallpaperExtensionKit.WallpaperHostProxy.ping() async -> ()
+(extension in WallpaperExtensionKit):WallpaperExtensionKit.WallpaperHostProxy.requestReadOnlyAccess(to: Foundation.URL) async throws -> WallpaperExtensionKit.SecurityScopedURLAccessToken
+async function pointer to (extension in WallpaperExtensionKit):WallpaperExtensionKit.WallpaperHostProxy.requestReadOnlyAccess(to: Foundation.URL) async throws -> WallpaperExtensionKit.SecurityScopedURLAccessToken
+(extension in WallpaperExtensionKit):WallpaperExtensionKit.WallpaperHostProxy.ping() async -> ()
+async function pointer to (extension in WallpaperExtensionKit):WallpaperExtensionKit.WallpaperHostProxy.ping() async -> ()
+protocol requirements base descriptor for WallpaperExtensionKit.WallpaperHostProxy
+protocol descriptor for WallpaperExtensionKit.WallpaperExtension
+dispatch thunk of WallpaperExtensionKit.WallpaperExtension.makeWallpaper(request: WallpaperExtensionKit.WallpaperCreationRequest, host: WallpaperExtensionKit.WallpaperHostProxy) async throws -> WallpaperExtensionKit.Wallpaper
+async function pointer to dispatch thunk of WallpaperExtensionKit.WallpaperExtension.makeWallpaper(request: WallpaperExtensionKit.WallpaperCreationRequest, host: WallpaperExtensionKit.WallpaperHostProxy) async throws -> WallpaperExtensionKit.Wallpaper
+method descriptor for WallpaperExtensionKit.WallpaperExtension.makeWallpaper(request: WallpaperExtensionKit.WallpaperCreationRequest, host: WallpaperExtensionKit.WallpaperHostProxy) async throws -> WallpaperExtensionKit.Wallpaper
+base conformance descriptor for WallpaperExtensionKit.WallpaperExtension: ExtensionFoundation.AppExtension
+(extension in WallpaperExtensionKit):WallpaperExtensionKit.WallpaperExtension.configuration.getter : some
+property descriptor for (extension in WallpaperExtensionKit):WallpaperExtensionKit.WallpaperExtension.configuration : some
+opaque type descriptor for <<opaque return type of (extension in WallpaperExtensionKit):WallpaperExtensionKit.WallpaperExtension.configuration : some>>
+protocol requirements base descriptor for WallpaperExtensionKit.WallpaperExtension
+protocol descriptor for WallpaperExtensionKit.WallpaperExtensionDebugHandler
+dispatch thunk of WallpaperExtensionKit.WallpaperExtensionDebugHandler.handleDebugRequest(WallpaperTypes.WallpaperDebugRequest) async throws -> WallpaperTypes.WallpaperDebugResponse
+async function pointer to dispatch thunk of WallpaperExtensionKit.WallpaperExtensionDebugHandler.handleDebugRequest(WallpaperTypes.WallpaperDebugRequest) async throws -> WallpaperTypes.WallpaperDebugResponse
+method descriptor for WallpaperExtensionKit.WallpaperExtensionDebugHandler.handleDebugRequest(WallpaperTypes.WallpaperDebugRequest) async throws -> WallpaperTypes.WallpaperDebugResponse
+protocol requirements base descriptor for WallpaperExtensionKit.WallpaperExtensionDebugHandler
+protocol descriptor for WallpaperExtensionKit.WallpaperExtensionProxyDelegate
+dispatch thunk of WallpaperExtensionKit.WallpaperExtensionProxyDelegate.wallpaperExtensionProxy(_: WallpaperExtensionKit.WallpaperExtensionProxy, didUpdateSettingsViewModels: WallpaperTypes.WallpaperSettingsViewModels) -> ()
+method descriptor for WallpaperExtensionKit.WallpaperExtensionProxyDelegate.wallpaperExtensionProxy(_: WallpaperExtensionKit.WallpaperExtensionProxy, didUpdateSettingsViewModels: WallpaperTypes.WallpaperSettingsViewModels) -> ()
+dispatch thunk of WallpaperExtensionKit.WallpaperExtensionProxyDelegate.wallpaperExtensionProxyWillInvalidateSnapshots(WallpaperExtensionKit.WallpaperExtensionProxy) -> ()
+method descriptor for WallpaperExtensionKit.WallpaperExtensionProxyDelegate.wallpaperExtensionProxyWillInvalidateSnapshots(WallpaperExtensionKit.WallpaperExtensionProxy) -> ()
+protocol requirements base descriptor for WallpaperExtensionKit.WallpaperExtensionProxyDelegate
+protocol descriptor for WallpaperExtensionKit.WallpaperExtensionStoreObserver
+dispatch thunk of WallpaperExtensionKit.WallpaperExtensionStoreObserver.selectedChoicesDidChange(with: [WallpaperTypes.WallpaperChoice.ID]) async throws -> ()
+async function pointer to dispatch thunk of WallpaperExtensionKit.WallpaperExtensionStoreObserver.selectedChoicesDidChange(with: [WallpaperTypes.WallpaperChoice.ID]) async throws -> ()
+method descriptor for WallpaperExtensionKit.WallpaperExtensionStoreObserver.selectedChoicesDidChange(with: [WallpaperTypes.WallpaperChoice.ID]) async throws -> ()
+protocol requirements base descriptor for WallpaperExtensionKit.WallpaperExtensionStoreObserver
+protocol descriptor for WallpaperExtensionKit.WallpaperExtensionDownloadHandler
+dispatch thunk of WallpaperExtensionKit.WallpaperExtensionDownloadHandler.pauseDownload(for: WallpaperTypes.WallpaperChoice.ID) async throws -> ()
+async function pointer to dispatch thunk of WallpaperExtensionKit.WallpaperExtensionDownloadHandler.pauseDownload(for: WallpaperTypes.WallpaperChoice.ID) async throws -> ()
+method descriptor for WallpaperExtensionKit.WallpaperExtensionDownloadHandler.pauseDownload(for: WallpaperTypes.WallpaperChoice.ID) async throws -> ()
+dispatch thunk of WallpaperExtensionKit.WallpaperExtensionDownloadHandler.cancelDownload(for: WallpaperTypes.WallpaperChoice.ID) async throws -> ()
+async function pointer to dispatch thunk of WallpaperExtensionKit.WallpaperExtensionDownloadHandler.cancelDownload(for: WallpaperTypes.WallpaperChoice.ID) async throws -> ()
+method descriptor for WallpaperExtensionKit.WallpaperExtensionDownloadHandler.cancelDownload(for: WallpaperTypes.WallpaperChoice.ID) async throws -> ()
+dispatch thunk of WallpaperExtensionKit.WallpaperExtensionDownloadHandler.removeDownload(for: WallpaperTypes.WallpaperChoice.ID) async throws -> ()
+async function pointer to dispatch thunk of WallpaperExtensionKit.WallpaperExtensionDownloadHandler.removeDownload(for: WallpaperTypes.WallpaperChoice.ID) async throws -> ()
+method descriptor for WallpaperExtensionKit.WallpaperExtensionDownloadHandler.removeDownload(for: WallpaperTypes.WallpaperChoice.ID) async throws -> ()
+dispatch thunk of WallpaperExtensionKit.WallpaperExtensionDownloadHandler.resumeDownload(for: WallpaperTypes.WallpaperChoice.ID) async throws -> ()
+async function pointer to dispatch thunk of WallpaperExtensionKit.WallpaperExtensionDownloadHandler.resumeDownload(for: WallpaperTypes.WallpaperChoice.ID) async throws -> ()
+method descriptor for WallpaperExtensionKit.WallpaperExtensionDownloadHandler.resumeDownload(for: WallpaperTypes.WallpaperChoice.ID) async throws -> ()
+dispatch thunk of WallpaperExtensionKit.WallpaperExtensionDownloadHandler.isChoiceDownloaded(with: WallpaperTypes.WallpaperChoice.ID) async throws -> Swift.Bool
+async function pointer to dispatch thunk of WallpaperExtensionKit.WallpaperExtensionDownloadHandler.isChoiceDownloaded(with: WallpaperTypes.WallpaperChoice.ID) async throws -> Swift.Bool
+method descriptor for WallpaperExtensionKit.WallpaperExtensionDownloadHandler.isChoiceDownloaded(with: WallpaperTypes.WallpaperChoice.ID) async throws -> Swift.Bool
+dispatch thunk of WallpaperExtensionKit.WallpaperExtensionDownloadHandler.download(choiceID: WallpaperTypes.WallpaperChoice.ID, progress: __C.NSProgress) async throws -> ()
+async function pointer to dispatch thunk of WallpaperExtensionKit.WallpaperExtensionDownloadHandler.download(choiceID: WallpaperTypes.WallpaperChoice.ID, progress: __C.NSProgress) async throws -> ()
+method descriptor for WallpaperExtensionKit.WallpaperExtensionDownloadHandler.download(choiceID: WallpaperTypes.WallpaperChoice.ID, progress: __C.NSProgress) async throws -> ()
+(extension in WallpaperExtensionKit):WallpaperExtensionKit.WallpaperExtensionDownloadHandler.pauseDownload(for: WallpaperTypes.WallpaperChoice.ID) async throws -> ()
+async function pointer to (extension in WallpaperExtensionKit):WallpaperExtensionKit.WallpaperExtensionDownloadHandler.pauseDownload(for: WallpaperTypes.WallpaperChoice.ID) async throws -> ()
+(extension in WallpaperExtensionKit):WallpaperExtensionKit.WallpaperExtensionDownloadHandler.removeDownload(for: WallpaperTypes.WallpaperChoice.ID) async throws -> ()
+async function pointer to (extension in WallpaperExtensionKit):WallpaperExtensionKit.WallpaperExtensionDownloadHandler.removeDownload(for: WallpaperTypes.WallpaperChoice.ID) async throws -> ()
+(extension in WallpaperExtensionKit):WallpaperExtensionKit.WallpaperExtensionDownloadHandler.resumeDownload(for: WallpaperTypes.WallpaperChoice.ID) async throws -> ()
+async function pointer to (extension in WallpaperExtensionKit):WallpaperExtensionKit.WallpaperExtensionDownloadHandler.resumeDownload(for: WallpaperTypes.WallpaperChoice.ID) async throws -> ()
+protocol requirements base descriptor for WallpaperExtensionKit.WallpaperExtensionDownloadHandler
+protocol descriptor for WallpaperExtensionKit.WallpaperExtensionSettingsProvider
+dispatch thunk of WallpaperExtensionKit.WallpaperExtensionSettingsProvider.didHandleExternalSettingsViewModelUpdate() -> ()
+method descriptor for WallpaperExtensionKit.WallpaperExtensionSettingsProvider.didHandleExternalSettingsViewModelUpdate() -> ()
+dispatch thunk of WallpaperExtensionKit.WallpaperExtensionSettingsProvider.settingsViewModel(for: WallpaperTypes.WallpaperSettingsViewModel.ContentType) async throws -> WallpaperTypes.WallpaperSettingsViewModel
+async function pointer to dispatch thunk of WallpaperExtensionKit.WallpaperExtensionSettingsProvider.settingsViewModel(for: WallpaperTypes.WallpaperSettingsViewModel.ContentType) async throws -> WallpaperTypes.WallpaperSettingsViewModel
+method descriptor for WallpaperExtensionKit.WallpaperExtensionSettingsProvider.settingsViewModel(for: WallpaperTypes.WallpaperSettingsViewModel.ContentType) async throws -> WallpaperTypes.WallpaperSettingsViewModel
+dispatch thunk of WallpaperExtensionKit.WallpaperExtensionSettingsProvider.invokeContextMenuAction(menuItemID: WallpaperTypes.ContextMenuItem.ID, groupItemID: WallpaperTypes.WallpaperSettingsItem.ID) async throws -> ()
+async function pointer to dispatch thunk of WallpaperExtensionKit.WallpaperExtensionSettingsProvider.invokeContextMenuAction(menuItemID: WallpaperTypes.ContextMenuItem.ID, groupItemID: WallpaperTypes.WallpaperSettingsItem.ID) async throws -> ()
+method descriptor for WallpaperExtensionKit.WallpaperExtensionSettingsProvider.invokeContextMenuAction(menuItemID: WallpaperTypes.ContextMenuItem.ID, groupItemID: WallpaperTypes.WallpaperSettingsItem.ID) async throws -> ()
+dispatch thunk of WallpaperExtensionKit.WallpaperExtensionSettingsProvider.settingsViewModelUpdates.getter : (any Swift.AsyncSequence<Self.Element == Swift.Set<WallpaperTypes.WallpaperSettingsViewModel.ContentType>, Self.Failure == Swift.Never>)?
+method descriptor for WallpaperExtensionKit.WallpaperExtensionSettingsProvider.settingsViewModelUpdates.getter : (any Swift.AsyncSequence<Self.Element == Swift.Set<WallpaperTypes.WallpaperSettingsViewModel.ContentType>, Self.Failure == Swift.Never>)?
+(extension in WallpaperExtensionKit):WallpaperExtensionKit.WallpaperExtensionSettingsProvider.didHandleExternalSettingsViewModelUpdate() -> ()
+(extension in WallpaperExtensionKit):WallpaperExtensionKit.WallpaperExtensionSettingsProvider.invokeContextMenuAction(menuItemID: WallpaperTypes.ContextMenuItem.ID, groupItemID: WallpaperTypes.WallpaperSettingsItem.ID) async throws -> ()
+async function pointer to (extension in WallpaperExtensionKit):WallpaperExtensionKit.WallpaperExtensionSettingsProvider.invokeContextMenuAction(menuItemID: WallpaperTypes.ContextMenuItem.ID, groupItemID: WallpaperTypes.WallpaperSettingsItem.ID) async throws -> ()
+(extension in WallpaperExtensionKit):WallpaperExtensionKit.WallpaperExtensionSettingsProvider.settingsViewModelUpdates.getter : (any Swift.AsyncSequence<Self.Element == Swift.Set<WallpaperTypes.WallpaperSettingsViewModel.ContentType>, Self.Failure == Swift.Never>)?
+property descriptor for (extension in WallpaperExtensionKit):WallpaperExtensionKit.WallpaperExtensionSettingsProvider.settingsViewModelUpdates : (any Swift.AsyncSequence<Self.Element == Swift.Set<WallpaperTypes.WallpaperSettingsViewModel.ContentType>, Self.Failure == Swift.Never>)?
+protocol requirements base descriptor for WallpaperExtensionKit.WallpaperExtensionSettingsProvider
+protocol descriptor for WallpaperExtensionKit.WallpaperExtensionChoiceRequestHandler
+dispatch thunk of WallpaperExtensionKit.WallpaperExtensionChoiceRequestHandler.addChoiceRequest(_: WallpaperTypes.WallpaperChoiceRequest, onBehalfOfProcess: __C.audit_token_t?) async throws -> WallpaperTypes.WallpaperChoiceRequestAdditionResult
+async function pointer to dispatch thunk of WallpaperExtensionKit.WallpaperExtensionChoiceRequestHandler.addChoiceRequest(_: WallpaperTypes.WallpaperChoiceRequest, onBehalfOfProcess: __C.audit_token_t?) async throws -> WallpaperTypes.WallpaperChoiceRequestAdditionResult
+method descriptor for WallpaperExtensionKit.WallpaperExtensionChoiceRequestHandler.addChoiceRequest(_: WallpaperTypes.WallpaperChoiceRequest, onBehalfOfProcess: __C.audit_token_t?) async throws -> WallpaperTypes.WallpaperChoiceRequestAdditionResult
+dispatch thunk of WallpaperExtensionKit.WallpaperExtensionChoiceRequestHandler.removeChoiceRequest(WallpaperTypes.WallpaperChoiceRequest) async throws -> ()
+async function pointer to dispatch thunk of WallpaperExtensionKit.WallpaperExtensionChoiceRequestHandler.removeChoiceRequest(WallpaperTypes.WallpaperChoiceRequest) async throws -> ()
+method descriptor for WallpaperExtensionKit.WallpaperExtensionChoiceRequestHandler.removeChoiceRequest(WallpaperTypes.WallpaperChoiceRequest) async throws -> ()
+protocol requirements base descriptor for WallpaperExtensionKit.WallpaperExtensionChoiceRequestHandler
+enum case for WallpaperExtensionKit.WallpaperExtensionError.connectionError(WallpaperExtensionKit.WallpaperExtensionError.Type) -> WallpaperExtensionKit.WallpaperExtensionError
+enum case for WallpaperExtensionKit.WallpaperExtensionError.invalidError(WallpaperExtensionKit.WallpaperExtensionError.Type) -> WallpaperExtensionKit.WallpaperExtensionError
+enum case for WallpaperExtensionKit.WallpaperExtensionError.extensionNotFound(WallpaperExtensionKit.WallpaperExtensionError.Type) -> WallpaperExtensionKit.WallpaperExtensionError
+enum case for WallpaperExtensionKit.WallpaperExtensionError.removeDownloadNotImplemented(WallpaperExtensionKit.WallpaperExtensionError.Type) -> WallpaperExtensionKit.WallpaperExtensionError
+static WallpaperExtensionKit.WallpaperExtensionError.== infix(WallpaperExtensionKit.WallpaperExtensionError, WallpaperExtensionKit.WallpaperExtensionError) -> Swift.Bool
+WallpaperExtensionKit.WallpaperExtensionError.hash(into: inout Swift.Hasher) -> ()
+enum case for WallpaperExtensionKit.WallpaperExtensionError.timedout(WallpaperExtensionKit.WallpaperExtensionError.Type) -> WallpaperExtensionKit.WallpaperExtensionError
+WallpaperExtensionKit.WallpaperExtensionError.hashValue.getter : Swift.Int
+property descriptor for WallpaperExtensionKit.WallpaperExtensionError.hashValue : Swift.Int
+type metadata accessor for WallpaperExtensionKit.WallpaperExtensionError
+nominal type descriptor for WallpaperExtensionKit.WallpaperExtensionError
+type metadata for WallpaperExtensionKit.WallpaperExtensionError
+protocol conformance descriptor for WallpaperExtensionKit.WallpaperExtensionError : Swift.Hashable in WallpaperExtensionKit
+protocol conformance descriptor for WallpaperExtensionKit.WallpaperExtensionError : Swift.Equatable in WallpaperExtensionKit
+protocol conformance descriptor for WallpaperExtensionKit.WallpaperExtensionError : Swift.Error in WallpaperExtensionKit
+WallpaperExtensionKit.WallpaperExtensionProxy.acquireWallpaperProxy(request: WallpaperExtensionKit.WallpaperCreationRequest, host: WallpaperExtensionKit.WallpaperHost) async throws -> WallpaperExtensionKit.WallpaperProxy
+async function pointer to WallpaperExtensionKit.WallpaperExtensionProxy.acquireWallpaperProxy(request: WallpaperExtensionKit.WallpaperCreationRequest, host: WallpaperExtensionKit.WallpaperHost) async throws -> WallpaperExtensionKit.WallpaperProxy
+WallpaperExtensionKit.WallpaperExtensionProxy.setDelegate(WallpaperExtensionKit.WallpaperExtensionProxyDelegate?) -> ()
+WallpaperExtensionKit.WallpaperExtensionProxy.pauseDownload(for: WallpaperTypes.WallpaperChoice.ID) async throws -> ()
+async function pointer to WallpaperExtensionKit.WallpaperExtensionProxy.pauseDownload(for: WallpaperTypes.WallpaperChoice.ID) async throws -> ()
+WallpaperExtensionKit.WallpaperExtensionProxy.cancelDownload(for: WallpaperTypes.WallpaperChoice.ID) async throws -> ()
+async function pointer to WallpaperExtensionKit.WallpaperExtensionProxy.cancelDownload(for: WallpaperTypes.WallpaperChoice.ID) async throws -> ()
+WallpaperExtensionKit.WallpaperExtensionProxy.removeDownload(for: WallpaperTypes.WallpaperChoice.ID) async throws -> ()
+async function pointer to WallpaperExtensionKit.WallpaperExtensionProxy.removeDownload(for: WallpaperTypes.WallpaperChoice.ID) async throws -> ()
+WallpaperExtensionKit.WallpaperExtensionProxy.resumeDownload(for: WallpaperTypes.WallpaperChoice.ID) async throws -> ()
+async function pointer to WallpaperExtensionKit.WallpaperExtensionProxy.resumeDownload(for: WallpaperTypes.WallpaperChoice.ID) async throws -> ()
+WallpaperExtensionKit.WallpaperExtensionProxy.requestDownload(for: WallpaperTypes.WallpaperChoice.ID, completionHandler: @Sendable (Swift.Error?) -> ()) async throws -> __C.NSProgress
+async function pointer to WallpaperExtensionKit.WallpaperExtensionProxy.requestDownload(for: WallpaperTypes.WallpaperChoice.ID, completionHandler: @Sendable (Swift.Error?) -> ()) async throws -> __C.NSProgress
+WallpaperExtensionKit.WallpaperExtensionProxy.unownedExecutor.getter : Swift.UnownedSerialExecutor
+property descriptor for WallpaperExtensionKit.WallpaperExtensionProxy.unownedExecutor : Swift.UnownedSerialExecutor
+WallpaperExtensionKit.WallpaperExtensionProxy.addChoiceRequest(_: WallpaperTypes.WallpaperChoiceRequest, onBehalfOfProcess: __C.audit_token_t?) async throws -> WallpaperTypes.WallpaperChoiceRequestAdditionResult
+async function pointer to WallpaperExtensionKit.WallpaperExtensionProxy.addChoiceRequest(_: WallpaperTypes.WallpaperChoiceRequest, onBehalfOfProcess: __C.audit_token_t?) async throws -> WallpaperTypes.WallpaperChoiceRequestAdditionResult
+WallpaperExtensionKit.WallpaperExtensionProxy.handleDebugRequest(WallpaperTypes.WallpaperDebugRequest) async throws -> WallpaperTypes.WallpaperDebugResponse
+async function pointer to WallpaperExtensionKit.WallpaperExtensionProxy.handleDebugRequest(WallpaperTypes.WallpaperDebugRequest) async throws -> WallpaperTypes.WallpaperDebugResponse
+WallpaperExtensionKit.WallpaperExtensionProxy.handleNotification(named: __C.NSNotificationName) async throws -> ()
+async function pointer to WallpaperExtensionKit.WallpaperExtensionProxy.handleNotification(named: __C.NSNotificationName) async throws -> ()
+WallpaperExtensionKit.WallpaperExtensionProxy.isChoiceDownloaded(with: WallpaperTypes.WallpaperChoice.ID) async throws -> Swift.Bool
+async function pointer to WallpaperExtensionKit.WallpaperExtensionProxy.isChoiceDownloaded(with: WallpaperTypes.WallpaperChoice.ID) async throws -> Swift.Bool
+WallpaperExtensionKit.WallpaperExtensionProxy.removeChoiceRequest(WallpaperTypes.WallpaperChoiceRequest) async throws -> ()
+async function pointer to WallpaperExtensionKit.WallpaperExtensionProxy.removeChoiceRequest(WallpaperTypes.WallpaperChoiceRequest) async throws -> ()
+WallpaperExtensionKit.WallpaperExtensionProxy.skipShuffledContent(displayUUID: Foundation.UUID?) async -> ()
+async function pointer to WallpaperExtensionKit.WallpaperExtensionProxy.skipShuffledContent(displayUUID: Foundation.UUID?) async -> ()
+WallpaperExtensionKit.WallpaperExtensionProxy.skipShuffledContent(id: WallpaperExtensionKit.WallpaperID) async throws -> ()
+async function pointer to WallpaperExtensionKit.WallpaperExtensionProxy.skipShuffledContent(id: WallpaperExtensionKit.WallpaperID) async throws -> ()
+WallpaperExtensionKit.WallpaperExtensionProxy.canSkipShuffledContent(id: WallpaperExtensionKit.WallpaperID) async throws -> Swift.Bool
+async function pointer to WallpaperExtensionKit.WallpaperExtensionProxy.canSkipShuffledContent(id: WallpaperExtensionKit.WallpaperID) async throws -> Swift.Bool
+WallpaperExtensionKit.WallpaperExtensionProxy.canSkipShuffledContent(on: Foundation.UUID) async -> Swift.Bool
+async function pointer to WallpaperExtensionKit.WallpaperExtensionProxy.canSkipShuffledContent(on: Foundation.UUID) async -> Swift.Bool
+WallpaperExtensionKit.WallpaperExtensionProxy.invokeContextMenuAction(menuItemID: WallpaperTypes.ContextMenuItem.ID, groupItemID: WallpaperTypes.WallpaperSettingsItem.ID) async throws -> ()
+async function pointer to WallpaperExtensionKit.WallpaperExtensionProxy.invokeContextMenuAction(menuItemID: WallpaperTypes.ContextMenuItem.ID, groupItemID: WallpaperTypes.WallpaperSettingsItem.ID) async throws -> ()
+WallpaperExtensionKit.WallpaperExtensionProxy.isDevelopmentModeEnabled.getter : Swift.Bool
+property descriptor for WallpaperExtensionKit.WallpaperExtensionProxy.isDevelopmentModeEnabled : Swift.Bool
+WallpaperExtensionKit.WallpaperExtensionProxy.selectedChoicesDidChange(with: [WallpaperTypes.WallpaperChoice.ID]) async throws -> ()
+async function pointer to WallpaperExtensionKit.WallpaperExtensionProxy.selectedChoicesDidChange(with: [WallpaperTypes.WallpaperChoice.ID]) async throws -> ()
+WallpaperExtensionKit.WallpaperExtensionProxy.provideSettingsViewModels(contentTypes: Swift.Set<WallpaperTypes.WallpaperSettingsViewModel.ContentType>) async throws -> WallpaperTypes.WallpaperSettingsViewModels
+async function pointer to WallpaperExtensionKit.WallpaperExtensionProxy.provideSettingsViewModels(contentTypes: Swift.Set<WallpaperTypes.WallpaperSettingsViewModel.ContentType>) async throws -> WallpaperTypes.WallpaperSettingsViewModels
+WallpaperExtensionKit.WallpaperExtensionProxy.migrate(fromVersion: WallpaperTypes.WallpaperMigrationVersion, toVersion: WallpaperTypes.WallpaperMigrationVersion) async throws -> ()
+async function pointer to WallpaperExtensionKit.WallpaperExtensionProxy.migrate(fromVersion: WallpaperTypes.WallpaperMigrationVersion, toVersion: WallpaperTypes.WallpaperMigrationVersion) async throws -> ()
+WallpaperExtensionKit.WallpaperExtensionProxy.migrate(selectedChoice: WallpaperTypes.WallpaperChoice.ID) async throws -> WallpaperTypes.WallpaperChoice.ID
+async function pointer to WallpaperExtensionKit.WallpaperExtensionProxy.migrate(selectedChoice: WallpaperTypes.WallpaperChoice.ID) async throws -> WallpaperTypes.WallpaperChoice.ID
+WallpaperExtensionKit.WallpaperExtensionProxy.delegate.getter : WallpaperExtensionKit.WallpaperExtensionProxyDelegate?
+property descriptor for WallpaperExtensionKit.WallpaperExtensionProxy.delegate : WallpaperExtensionKit.WallpaperExtensionProxyDelegate?
+WallpaperExtensionKit.WallpaperExtensionProxy.identity.getter : ExtensionFoundation.AppExtensionIdentity
+property descriptor for WallpaperExtensionKit.WallpaperExtensionProxy.identity : ExtensionFoundation.AppExtensionIdentity
+WallpaperExtensionKit.WallpaperExtensionProxy.__allocating_init(identity: ExtensionFoundation.AppExtensionIdentity) -> WallpaperExtensionKit.WallpaperExtensionProxy
+dispatch thunk of WallpaperExtensionKit.WallpaperExtensionProxy.__allocating_init(identity: ExtensionFoundation.AppExtensionIdentity) -> WallpaperExtensionKit.WallpaperExtensionProxy
+method descriptor for WallpaperExtensionKit.WallpaperExtensionProxy.__allocating_init(identity: ExtensionFoundation.AppExtensionIdentity) -> WallpaperExtensionKit.WallpaperExtensionProxy
+WallpaperExtensionKit.WallpaperExtensionProxy.init(identity: ExtensionFoundation.AppExtensionIdentity) -> WallpaperExtensionKit.WallpaperExtensionProxy
+type metadata accessor for WallpaperExtensionKit.WallpaperExtensionProxy
+metaclass for WallpaperExtensionKit.WallpaperExtensionProxy
+nominal type descriptor for WallpaperExtensionKit.WallpaperExtensionProxy
+class metadata base offset for WallpaperExtensionKit.WallpaperExtensionProxy
+method lookup function for WallpaperExtensionKit.WallpaperExtensionProxy
+type metadata for WallpaperExtensionKit.WallpaperExtensionProxy
+protocol conformance descriptor for WallpaperExtensionKit.WallpaperExtensionProxy : Swift.Actor in WallpaperExtensionKit
+WallpaperExtensionKit.WallpaperExtensionProxy.__deallocating_deinit
+WallpaperExtensionKit.WallpaperExtensionProxy.deinit
+WallpaperExtensionKit.WallpaperExtensionIdentity.localizedName.getter : Swift.String
+property descriptor for WallpaperExtensionKit.WallpaperExtensionIdentity.localizedName : Swift.String
+WallpaperExtensionKit.WallpaperExtensionIdentity.bundleIdentifier.getter : Swift.String
+property descriptor for WallpaperExtensionKit.WallpaperExtensionIdentity.bundleIdentifier : Swift.String
+static WallpaperExtensionKit.WallpaperExtensionIdentity.== infix(WallpaperExtensionKit.WallpaperExtensionIdentity, WallpaperExtensionKit.WallpaperExtensionIdentity) -> Swift.Bool
+WallpaperExtensionKit.WallpaperExtensionIdentity.url.getter : Foundation.URL
+property descriptor for WallpaperExtensionKit.WallpaperExtensionIdentity.url : Foundation.URL
+WallpaperExtensionKit.WallpaperExtensionIdentity.hash(into: inout Swift.Hasher) -> ()
+WallpaperExtensionKit.WallpaperExtensionIdentity.hashValue.getter : Swift.Int
+property descriptor for WallpaperExtensionKit.WallpaperExtensionIdentity.hashValue : Swift.Int
+WallpaperExtensionKit.WallpaperExtensionIdentity.makeProxy() -> WallpaperExtensionKit.WallpaperExtensionProxy
+type metadata accessor for WallpaperExtensionKit.WallpaperExtensionIdentity
+nominal type descriptor for WallpaperExtensionKit.WallpaperExtensionIdentity
+type metadata for WallpaperExtensionKit.WallpaperExtensionIdentity
+protocol conformance descriptor for WallpaperExtensionKit.WallpaperExtensionIdentity : Swift.Hashable in WallpaperExtensionKit
+protocol conformance descriptor for WallpaperExtensionKit.WallpaperExtensionIdentity : Swift.Equatable in WallpaperExtensionKit
+protocol descriptor for WallpaperExtensionKit.WallpaperExtensionMigrator
+dispatch thunk of WallpaperExtensionKit.WallpaperExtensionMigrator.migrateSelectedChoice(WallpaperTypes.WallpaperChoice.ID) async throws -> WallpaperTypes.WallpaperChoice.ID
+async function pointer to dispatch thunk of WallpaperExtensionKit.WallpaperExtensionMigrator.migrateSelectedChoice(WallpaperTypes.WallpaperChoice.ID) async throws -> WallpaperTypes.WallpaperChoice.ID
+method descriptor for WallpaperExtensionKit.WallpaperExtensionMigrator.migrateSelectedChoice(WallpaperTypes.WallpaperChoice.ID) async throws -> WallpaperTypes.WallpaperChoice.ID
+dispatch thunk of WallpaperExtensionKit.WallpaperExtensionMigrator.migrate(from: WallpaperTypes.WallpaperMigrationVersion, to: WallpaperTypes.WallpaperMigrationVersion) async throws -> ()
+async function pointer to dispatch thunk of WallpaperExtensionKit.WallpaperExtensionMigrator.migrate(from: WallpaperTypes.WallpaperMigrationVersion, to: WallpaperTypes.WallpaperMigrationVersion) async throws -> ()
+method descriptor for WallpaperExtensionKit.WallpaperExtensionMigrator.migrate(from: WallpaperTypes.WallpaperMigrationVersion, to: WallpaperTypes.WallpaperMigrationVersion) async throws -> ()
+protocol requirements base descriptor for WallpaperExtensionKit.WallpaperExtensionMigrator
+WallpaperExtensionKit.WallpaperExtensionDiscovery.RegisteredWallpaperExtensions.AsyncIterator.next() async -> [WallpaperExtensionKit.WallpaperExtensionIdentity]?
+async function pointer to WallpaperExtensionKit.WallpaperExtensionDiscovery.RegisteredWallpaperExtensions.AsyncIterator.next() async -> [WallpaperExtensionKit.WallpaperExtensionIdentity]?
+type metadata accessor for WallpaperExtensionKit.WallpaperExtensionDiscovery.RegisteredWallpaperExtensions.AsyncIterator
+nominal type descriptor for WallpaperExtensionKit.WallpaperExtensionDiscovery.RegisteredWallpaperExtensions.AsyncIterator
+type metadata for WallpaperExtensionKit.WallpaperExtensionDiscovery.RegisteredWallpaperExtensions.AsyncIterator
+protocol conformance descriptor for WallpaperExtensionKit.WallpaperExtensionDiscovery.RegisteredWallpaperExtensions.AsyncIterator : Swift.AsyncIteratorProtocol in WallpaperExtensionKit
+WallpaperExtensionKit.WallpaperExtensionDiscovery.RegisteredWallpaperExtensions.makeAsyncIterator() -> WallpaperExtensionKit.WallpaperExtensionDiscovery.RegisteredWallpaperExtensions.AsyncIterator
+type metadata accessor for WallpaperExtensionKit.WallpaperExtensionDiscovery.RegisteredWallpaperExtensions
+nominal type descriptor for WallpaperExtensionKit.WallpaperExtensionDiscovery.RegisteredWallpaperExtensions
+type metadata for WallpaperExtensionKit.WallpaperExtensionDiscovery.RegisteredWallpaperExtensions
+protocol conformance descriptor for WallpaperExtensionKit.WallpaperExtensionDiscovery.RegisteredWallpaperExtensions : Swift.AsyncSequence in WallpaperExtensionKit
+static WallpaperExtensionKit.WallpaperExtensionDiscovery.registered.getter : WallpaperExtensionKit.WallpaperExtensionDiscovery.RegisteredWallpaperExtensions
+property descriptor for static WallpaperExtensionKit.WallpaperExtensionDiscovery.registered : WallpaperExtensionKit.WallpaperExtensionDiscovery.RegisteredWallpaperExtensions
+static WallpaperExtensionKit.WallpaperExtensionDiscovery.extensionPointIdentifier.getter : Swift.String
+property descriptor for static WallpaperExtensionKit.WallpaperExtensionDiscovery.extensionPointIdentifier : Swift.String
+type metadata accessor for WallpaperExtensionKit.WallpaperExtensionDiscovery
+nominal type descriptor for WallpaperExtensionKit.WallpaperExtensionDiscovery
+type metadata for WallpaperExtensionKit.WallpaperExtensionDiscovery
+WallpaperExtensionKit.SpringRamp.init(interrupting: WallpaperExtensionKit.SpringRamp<A>, to: A, duration: Swift.Double) -> WallpaperExtensionKit.SpringRamp<A>
+WallpaperExtensionKit.SpringRamp.init(from: A, to: A, initialVelocity: A, duration: Swift.Double) -> WallpaperExtensionKit.SpringRamp<A>
+WallpaperExtensionKit.SpringRamp.update(deltaTime: Swift.Double) -> A
+type metadata accessor for WallpaperExtensionKit.SpringRamp
+nominal type descriptor for WallpaperExtensionKit.SpringRamp
+WallpaperExtensionKit.HourTrigger.imageIndex.getter : Swift.Int
+property descriptor for WallpaperExtensionKit.HourTrigger.imageIndex : Swift.Int
+WallpaperExtensionKit.HourTrigger.activityState.modify : WallpaperExtensionKit.WallpaperActivityState
+WallpaperExtensionKit.HourTrigger.activityState.getter : WallpaperExtensionKit.WallpaperActivityState
+property descriptor for WallpaperExtensionKit.HourTrigger.activityState : WallpaperExtensionKit.WallpaperActivityState
+WallpaperExtensionKit.HourTrigger.activityState.setter : WallpaperExtensionKit.WallpaperActivityState
+WallpaperExtensionKit.HourTrigger.systemAppearance.modify : WallpaperExtensionKit.WallpaperSystemAppearance
+WallpaperExtensionKit.HourTrigger.systemAppearance.getter : WallpaperExtensionKit.WallpaperSystemAppearance
+property descriptor for WallpaperExtensionKit.HourTrigger.systemAppearance : WallpaperExtensionKit.WallpaperSystemAppearance
+WallpaperExtensionKit.HourTrigger.systemAppearance.setter : WallpaperExtensionKit.WallpaperSystemAppearance
+WallpaperExtensionKit.HourTrigger.arm() -> ()
+WallpaperExtensionKit.HourTrigger.__allocating_init(data: Foundation.Data, destination: WallpaperExtensionKit.WallpaperDestination, style: __C.DesktopPictureDynamicStyle, activityState: WallpaperExtensionKit.WallpaperActivityState, systemAppearance: WallpaperExtensionKit.WallpaperSystemAppearance, handler: (Swift.Int, Swift.Bool) -> ()) throws -> WallpaperExtensionKit.HourTrigger
+dispatch thunk of WallpaperExtensionKit.HourTrigger.__allocating_init(data: Foundation.Data, destination: WallpaperExtensionKit.WallpaperDestination, style: __C.DesktopPictureDynamicStyle, activityState: WallpaperExtensionKit.WallpaperActivityState, systemAppearance: WallpaperExtensionKit.WallpaperSystemAppearance, handler: (Swift.Int, Swift.Bool) -> ()) throws -> WallpaperExtensionKit.HourTrigger
+method descriptor for WallpaperExtensionKit.HourTrigger.__allocating_init(data: Foundation.Data, destination: WallpaperExtensionKit.WallpaperDestination, style: __C.DesktopPictureDynamicStyle, activityState: WallpaperExtensionKit.WallpaperActivityState, systemAppearance: WallpaperExtensionKit.WallpaperSystemAppearance, handler: (Swift.Int, Swift.Bool) -> ()) throws -> WallpaperExtensionKit.HourTrigger
+WallpaperExtensionKit.HourTrigger.init(data: Foundation.Data, destination: WallpaperExtensionKit.WallpaperDestination, style: __C.DesktopPictureDynamicStyle, activityState: WallpaperExtensionKit.WallpaperActivityState, systemAppearance: WallpaperExtensionKit.WallpaperSystemAppearance, handler: (Swift.Int, Swift.Bool) -> ()) throws -> WallpaperExtensionKit.HourTrigger
+WallpaperExtensionKit.HourTrigger.disarm() -> ()
+protocol conformance descriptor for WallpaperExtensionKit.HourTrigger : WallpaperExtensionKit.WallpaperTrigger in WallpaperExtensionKit
+protocol witness table for WallpaperExtensionKit.HourTrigger : WallpaperExtensionKit.WallpaperTrigger in WallpaperExtensionKit
+type metadata accessor for WallpaperExtensionKit.HourTrigger
+metaclass for WallpaperExtensionKit.HourTrigger
+nominal type descriptor for WallpaperExtensionKit.HourTrigger
+class metadata base offset for WallpaperExtensionKit.HourTrigger
+method lookup function for WallpaperExtensionKit.HourTrigger
+type metadata for WallpaperExtensionKit.HourTrigger
+WallpaperExtensionKit.HourTrigger.__deallocating_deinit
+WallpaperExtensionKit.HourTrigger.deinit
+WallpaperExtensionKit.VideoPlayer.setItemURLs([Foundation.URL]) -> ()
+static WallpaperExtensionKit.VideoPlayer.InitialState.== infix(WallpaperExtensionKit.VideoPlayer.InitialState, WallpaperExtensionKit.VideoPlayer.InitialState) -> Swift.Bool
+WallpaperExtensionKit.VideoPlayer.InitialState.hash(into: inout Swift.Hasher) -> ()
+enum case for WallpaperExtensionKit.VideoPlayer.InitialState.paused(WallpaperExtensionKit.VideoPlayer.InitialState.Type) -> WallpaperExtensionKit.VideoPlayer.InitialState
+enum case for WallpaperExtensionKit.VideoPlayer.InitialState.playing(WallpaperExtensionKit.VideoPlayer.InitialState.Type) -> WallpaperExtensionKit.VideoPlayer.InitialState
+WallpaperExtensionKit.VideoPlayer.InitialState.hashValue.getter : Swift.Int
+property descriptor for WallpaperExtensionKit.VideoPlayer.InitialState.hashValue : Swift.Int
+type metadata accessor for WallpaperExtensionKit.VideoPlayer.InitialState
+nominal type descriptor for WallpaperExtensionKit.VideoPlayer.InitialState
+type metadata for WallpaperExtensionKit.VideoPlayer.InitialState
+protocol conformance descriptor for WallpaperExtensionKit.VideoPlayer.InitialState : Swift.Hashable in WallpaperExtensionKit
+protocol conformance descriptor for WallpaperExtensionKit.VideoPlayer.InitialState : Swift.Equatable in WallpaperExtensionKit
+WallpaperExtensionKit.VideoPlayer.__allocating_init(initialState: WallpaperExtensionKit.VideoPlayer.InitialState) -> WallpaperExtensionKit.VideoPlayer
+dispatch thunk of WallpaperExtensionKit.VideoPlayer.__allocating_init(initialState: WallpaperExtensionKit.VideoPlayer.InitialState) -> WallpaperExtensionKit.VideoPlayer
+method descriptor for WallpaperExtensionKit.VideoPlayer.__allocating_init(initialState: WallpaperExtensionKit.VideoPlayer.InitialState) -> WallpaperExtensionKit.VideoPlayer
+WallpaperExtensionKit.VideoPlayer.init(initialState: WallpaperExtensionKit.VideoPlayer.InitialState) -> WallpaperExtensionKit.VideoPlayer
+WallpaperExtensionKit.VideoPlayer.playWithoutRamp() -> ()
+WallpaperExtensionKit.VideoPlayer.pauseWithoutRamp() -> ()
+WallpaperExtensionKit.VideoPlayer.canBePlayedWithoutRamp() -> Swift.Bool
+WallpaperExtensionKit.VideoPlayer.toggleMLEnhancedVersion() -> ()
+WallpaperExtensionKit.VideoPlayer.play() -> ()
+WallpaperExtensionKit.VideoPlayer.pause() -> ()
+protocol conformance descriptor for WallpaperExtensionKit.VideoPlayer : Combine.ObservableObject in WallpaperExtensionKit
+type metadata accessor for WallpaperExtensionKit.VideoPlayer
+metaclass for WallpaperExtensionKit.VideoPlayer
+nominal type descriptor for WallpaperExtensionKit.VideoPlayer
+class metadata base offset for WallpaperExtensionKit.VideoPlayer
+method lookup function for WallpaperExtensionKit.VideoPlayer
+type metadata for WallpaperExtensionKit.VideoPlayer
+WallpaperExtensionKit.VideoPlayer.__deallocating_deinit
+WallpaperExtensionKit.VideoPlayer.deinit
+protocol descriptor for WallpaperExtensionKit.ItemShuffler
+associated conformance descriptor for WallpaperExtensionKit.ItemShuffler.WallpaperExtensionKit.ItemShuffler.T: WallpaperTypes.ShuffleItem
+dispatch thunk of WallpaperExtensionKit.ItemShuffler.shuffle([A.T]) -> [A.T]
+method descriptor for WallpaperExtensionKit.ItemShuffler.shuffle([A.T]) -> [A.T]
+base conformance descriptor for WallpaperExtensionKit.ItemShuffler: Swift.Identifiable
+protocol requirements base descriptor for WallpaperExtensionKit.ItemShuffler
+WallpaperExtensionKit.SolarTrigger.imageIndex.getter : Swift.Int
+property descriptor for WallpaperExtensionKit.SolarTrigger.imageIndex : Swift.Int
+WallpaperExtensionKit.SolarTrigger.activityState.modify : WallpaperExtensionKit.WallpaperActivityState
+WallpaperExtensionKit.SolarTrigger.activityState.getter : WallpaperExtensionKit.WallpaperActivityState
+property descriptor for WallpaperExtensionKit.SolarTrigger.activityState : WallpaperExtensionKit.WallpaperActivityState
+WallpaperExtensionKit.SolarTrigger.activityState.setter : WallpaperExtensionKit.WallpaperActivityState
+WallpaperExtensionKit.SolarTrigger.systemAppearance.modify : WallpaperExtensionKit.WallpaperSystemAppearance
+WallpaperExtensionKit.SolarTrigger.systemAppearance.getter : WallpaperExtensionKit.WallpaperSystemAppearance
+property descriptor for WallpaperExtensionKit.SolarTrigger.systemAppearance : WallpaperExtensionKit.WallpaperSystemAppearance
+WallpaperExtensionKit.SolarTrigger.systemAppearance.setter : WallpaperExtensionKit.WallpaperSystemAppearance
+WallpaperExtensionKit.SolarTrigger.arm() -> ()
+WallpaperExtensionKit.SolarTrigger.__allocating_init(data: Foundation.Data, destination: WallpaperExtensionKit.WallpaperDestination, style: __C.DesktopPictureDynamicStyle, activityState: WallpaperExtensionKit.WallpaperActivityState, systemAppearance: WallpaperExtensionKit.WallpaperSystemAppearance, handler: (Swift.Int, Swift.Bool) -> ()) throws -> WallpaperExtensionKit.SolarTrigger
+dispatch thunk of WallpaperExtensionKit.SolarTrigger.__allocating_init(data: Foundation.Data, destination: WallpaperExtensionKit.WallpaperDestination, style: __C.DesktopPictureDynamicStyle, activityState: WallpaperExtensionKit.WallpaperActivityState, systemAppearance: WallpaperExtensionKit.WallpaperSystemAppearance, handler: (Swift.Int, Swift.Bool) -> ()) throws -> WallpaperExtensionKit.SolarTrigger
+method descriptor for WallpaperExtensionKit.SolarTrigger.__allocating_init(data: Foundation.Data, destination: WallpaperExtensionKit.WallpaperDestination, style: __C.DesktopPictureDynamicStyle, activityState: WallpaperExtensionKit.WallpaperActivityState, systemAppearance: WallpaperExtensionKit.WallpaperSystemAppearance, handler: (Swift.Int, Swift.Bool) -> ()) throws -> WallpaperExtensionKit.SolarTrigger
+WallpaperExtensionKit.SolarTrigger.init(data: Foundation.Data, destination: WallpaperExtensionKit.WallpaperDestination, style: __C.DesktopPictureDynamicStyle, activityState: WallpaperExtensionKit.WallpaperActivityState, systemAppearance: WallpaperExtensionKit.WallpaperSystemAppearance, handler: (Swift.Int, Swift.Bool) -> ()) throws -> WallpaperExtensionKit.SolarTrigger
+WallpaperExtensionKit.SolarTrigger.disarm() -> ()
+protocol conformance descriptor for WallpaperExtensionKit.SolarTrigger : WallpaperExtensionKit.WallpaperTrigger in WallpaperExtensionKit
+protocol witness table for WallpaperExtensionKit.SolarTrigger : WallpaperExtensionKit.WallpaperTrigger in WallpaperExtensionKit
+type metadata accessor for WallpaperExtensionKit.SolarTrigger
+metaclass for WallpaperExtensionKit.SolarTrigger
+nominal type descriptor for WallpaperExtensionKit.SolarTrigger
+class metadata base offset for WallpaperExtensionKit.SolarTrigger
+method lookup function for WallpaperExtensionKit.SolarTrigger
+type metadata for WallpaperExtensionKit.SolarTrigger
+WallpaperExtensionKit.SolarTrigger.__deallocating_deinit
+WallpaperExtensionKit.SolarTrigger.deinit
+WallpaperExtensionKit.VFXWallpaper.invalidate() -> ()
+WallpaperExtensionKit.VFXWallpaper.metalDisplayLink(_: __C.CAMetalDisplayLink, needsUpdate: __C.CAMetalDisplayLinkUpdate) -> ()
+WallpaperExtensionKit.VFXWallpaper.layer.getter : __C.CALayer
+property descriptor for WallpaperExtensionKit.VFXWallpaper.layer : __C.CALayer
+WallpaperExtensionKit.VFXWallpaper.world.getter : __C.VFXWorld
+property descriptor for WallpaperExtensionKit.VFXWallpaper.world : __C.VFXWorld
+WallpaperExtensionKit.VFXWallpaper.update(request: WallpaperExtensionKit.WallpaperUpdateRequest) -> ()
+WallpaperExtensionKit.VFXWallpaper.__allocating_init(request: WallpaperExtensionKit.WallpaperCreationRequest, url: Foundation.URL) async throws -> WallpaperExtensionKit.VFXWallpaper
+async function pointer to WallpaperExtensionKit.VFXWallpaper.__allocating_init(request: WallpaperExtensionKit.WallpaperCreationRequest, url: Foundation.URL) async throws -> WallpaperExtensionKit.VFXWallpaper
+WallpaperExtensionKit.VFXWallpaper.__allocating_init(request: WallpaperExtensionKit.WallpaperCreationRequest, world: __C.VFXWorld) async throws -> WallpaperExtensionKit.VFXWallpaper
+dispatch thunk of WallpaperExtensionKit.VFXWallpaper.__allocating_init(request: WallpaperExtensionKit.WallpaperCreationRequest, world: __C.VFXWorld) async throws -> WallpaperExtensionKit.VFXWallpaper
+async function pointer to dispatch thunk of WallpaperExtensionKit.VFXWallpaper.__allocating_init(request: WallpaperExtensionKit.WallpaperCreationRequest, world: __C.VFXWorld) async throws -> WallpaperExtensionKit.VFXWallpaper
+method descriptor for WallpaperExtensionKit.VFXWallpaper.__allocating_init(request: WallpaperExtensionKit.WallpaperCreationRequest, world: __C.VFXWorld) async throws -> WallpaperExtensionKit.VFXWallpaper
+async function pointer to WallpaperExtensionKit.VFXWallpaper.__allocating_init(request: WallpaperExtensionKit.WallpaperCreationRequest, world: __C.VFXWorld) async throws -> WallpaperExtensionKit.VFXWallpaper
+WallpaperExtensionKit.VFXWallpaper.init(request: WallpaperExtensionKit.WallpaperCreationRequest, world: __C.VFXWorld) async throws -> WallpaperExtensionKit.VFXWallpaper
+async function pointer to WallpaperExtensionKit.VFXWallpaper.init(request: WallpaperExtensionKit.WallpaperCreationRequest, world: __C.VFXWorld) async throws -> WallpaperExtensionKit.VFXWallpaper
+WallpaperExtensionKit.VFXWallpaper.snapshot() async throws -> WallpaperExtensionKit.WallpaperSnapshot
+async function pointer to WallpaperExtensionKit.VFXWallpaper.snapshot() async throws -> WallpaperExtensionKit.WallpaperSnapshot
+protocol conformance descriptor for WallpaperExtensionKit.VFXWallpaper : WallpaperExtensionKit.Wallpaper in WallpaperExtensionKit
+protocol witness table for WallpaperExtensionKit.VFXWallpaper : WallpaperExtensionKit.Wallpaper in WallpaperExtensionKit
+type metadata accessor for WallpaperExtensionKit.VFXWallpaper
+metaclass for WallpaperExtensionKit.VFXWallpaper
+nominal type descriptor for WallpaperExtensionKit.VFXWallpaper
+class metadata base offset for WallpaperExtensionKit.VFXWallpaper
+method lookup function for WallpaperExtensionKit.VFXWallpaper
+type metadata for WallpaperExtensionKit.VFXWallpaper
+WallpaperExtensionKit.VFXWallpaper.__deallocating_deinit
+WallpaperExtensionKit.VFXWallpaper.deinit
+WallpaperExtensionKit.ShuffleCycler.currentItem.getter : A.T
+property descriptor for WallpaperExtensionKit.ShuffleCycler.currentItem : A.T
+WallpaperExtensionKit.ShuffleCycler.registerContentChangeHandler(contentEndedStream: Swift.AsyncStream<()>, _: @Swift.MainActor @Sendable (A.T, A.R, Swift.Bool) async -> ()) -> Swift.AnyObject
+WallpaperExtensionKit.ShuffleCycler.__allocating_init(id: Swift.String, items: [A.T], loader: A, trigger: WallpaperExtensionKit.ShuffleTrigger, shuffler: B, shouldPersistAndRestoreShuffleOrder: Swift.Bool) async -> WallpaperExtensionKit.ShuffleCycler<A, B>
+dispatch thunk of WallpaperExtensionKit.ShuffleCycler.__allocating_init(id: Swift.String, items: [A.T], loader: A, trigger: WallpaperExtensionKit.ShuffleTrigger, shuffler: B, shouldPersistAndRestoreShuffleOrder: Swift.Bool) async -> WallpaperExtensionKit.ShuffleCycler<A, B>
+async function pointer to dispatch thunk of WallpaperExtensionKit.ShuffleCycler.__allocating_init(id: Swift.String, items: [A.T], loader: A, trigger: WallpaperExtensionKit.ShuffleTrigger, shuffler: B, shouldPersistAndRestoreShuffleOrder: Swift.Bool) async -> WallpaperExtensionKit.ShuffleCycler<A, B>
+method descriptor for WallpaperExtensionKit.ShuffleCycler.__allocating_init(id: Swift.String, items: [A.T], loader: A, trigger: WallpaperExtensionKit.ShuffleTrigger, shuffler: B, shouldPersistAndRestoreShuffleOrder: Swift.Bool) async -> WallpaperExtensionKit.ShuffleCycler<A, B>
+async function pointer to WallpaperExtensionKit.ShuffleCycler.__allocating_init(id: Swift.String, items: [A.T], loader: A, trigger: WallpaperExtensionKit.ShuffleTrigger, shuffler: B, shouldPersistAndRestoreShuffleOrder: Swift.Bool) async -> WallpaperExtensionKit.ShuffleCycler<A, B>
+WallpaperExtensionKit.ShuffleCycler.init(id: Swift.String, items: [A.T], loader: A, trigger: WallpaperExtensionKit.ShuffleTrigger, shuffler: B, shouldPersistAndRestoreShuffleOrder: Swift.Bool) async -> WallpaperExtensionKit.ShuffleCycler<A, B>
+async function pointer to WallpaperExtensionKit.ShuffleCycler.init(id: Swift.String, items: [A.T], loader: A, trigger: WallpaperExtensionKit.ShuffleTrigger, shuffler: B, shouldPersistAndRestoreShuffleOrder: Swift.Bool) async -> WallpaperExtensionKit.ShuffleCycler<A, B>
+WallpaperExtensionKit.ShuffleCycler.skip() async -> ()
+async function pointer to WallpaperExtensionKit.ShuffleCycler.skip() async -> ()
+type metadata accessor for WallpaperExtensionKit.ShuffleCycler
+nominal type descriptor for WallpaperExtensionKit.ShuffleCycler
+class metadata base offset for WallpaperExtensionKit.ShuffleCycler
+method lookup function for WallpaperExtensionKit.ShuffleCycler
+WallpaperExtensionKit.ShuffleCycler.__deallocating_deinit
+WallpaperExtensionKit.ShuffleCycler.deinit
+enum case for WallpaperExtensionKit.ShuffleTrigger.onContentEnd(WallpaperExtensionKit.ShuffleTrigger.Type) -> WallpaperExtensionKit.ShuffleTrigger
+enum case for WallpaperExtensionKit.ShuffleTrigger.afterDuration(WallpaperExtensionKit.ShuffleTrigger.Type) -> (Swift.Duration) -> WallpaperExtensionKit.ShuffleTrigger
+static WallpaperExtensionKit.ShuffleTrigger.== infix(WallpaperExtensionKit.ShuffleTrigger, WallpaperExtensionKit.ShuffleTrigger) -> Swift.Bool
+WallpaperExtensionKit.ShuffleTrigger.init(from: Swift.Decoder) throws -> WallpaperExtensionKit.ShuffleTrigger
+WallpaperExtensionKit.ShuffleTrigger.hash(into: inout Swift.Hasher) -> ()
+WallpaperExtensionKit.ShuffleTrigger.encode(to: Swift.Encoder) throws -> ()
+enum case for WallpaperExtensionKit.ShuffleTrigger.onLogin(WallpaperExtensionKit.ShuffleTrigger.Type) -> WallpaperExtensionKit.ShuffleTrigger
+enum case for WallpaperExtensionKit.ShuffleTrigger.onWakeup(WallpaperExtensionKit.ShuffleTrigger.Type) -> WallpaperExtensionKit.ShuffleTrigger
+WallpaperExtensionKit.ShuffleTrigger.hashValue.getter : Swift.Int
+property descriptor for WallpaperExtensionKit.ShuffleTrigger.hashValue : Swift.Int
+type metadata accessor for WallpaperExtensionKit.ShuffleTrigger
+nominal type descriptor for WallpaperExtensionKit.ShuffleTrigger
+type metadata for WallpaperExtensionKit.ShuffleTrigger
+protocol conformance descriptor for WallpaperExtensionKit.ShuffleTrigger : Swift.Encodable in WallpaperExtensionKit
+protocol conformance descriptor for WallpaperExtensionKit.ShuffleTrigger : Swift.Hashable in WallpaperExtensionKit
+protocol conformance descriptor for WallpaperExtensionKit.ShuffleTrigger : Swift.Equatable in WallpaperExtensionKit
+protocol conformance descriptor for WallpaperExtensionKit.ShuffleTrigger : Swift.Decodable in WallpaperExtensionKit
+WallpaperExtensionKit.AnyItemShuffler.id.getter : Swift.String
+property descriptor for WallpaperExtensionKit.AnyItemShuffler.id : Swift.String
+WallpaperExtensionKit.AnyItemShuffler.shuffle([A]) -> [A]
+type metadata accessor for WallpaperExtensionKit.AnyItemShuffler
+nominal type descriptor for WallpaperExtensionKit.AnyItemShuffler
+WallpaperExtensionKit.AnyItemShuffler.init<A where A == A1.T, A1: WallpaperExtensionKit.ItemShuffler>(A1) -> WallpaperExtensionKit.AnyItemShuffler<A>
+protocol conformance descriptor for WallpaperExtensionKit.AnyItemShuffler<A> : WallpaperExtensionKit.ItemShuffler in WallpaperExtensionKit
+protocol conformance descriptor for WallpaperExtensionKit.AnyItemShuffler<A> : Swift.Identifiable in WallpaperExtensionKit
+static WallpaperExtensionKit.VideoDebugChart.close() -> ()
+static WallpaperExtensionKit.VideoDebugChart.isActive.getter : Swift.Bool
+property descriptor for static WallpaperExtensionKit.VideoDebugChart.isActive : Swift.Bool
+type metadata accessor for WallpaperExtensionKit.VideoDebugChart
+nominal type descriptor for WallpaperExtensionKit.VideoDebugChart
+type metadata for WallpaperExtensionKit.VideoDebugChart
+WallpaperExtensionKit.VideoPlayerLayer.videoGravity.modify : WallpaperExtensionKit.Video.VideoGravity
+WallpaperExtensionKit.VideoPlayerLayer.videoGravity.getter : WallpaperExtensionKit.Video.VideoGravity
+property descriptor for WallpaperExtensionKit.VideoPlayerLayer.videoGravity : WallpaperExtensionKit.Video.VideoGravity
+WallpaperExtensionKit.VideoPlayerLayer.videoGravity.setter : WallpaperExtensionKit.Video.VideoGravity
+WallpaperExtensionKit.VideoPlayerLayer.__allocating_init(coder: __C.NSCoder) -> WallpaperExtensionKit.VideoPlayerLayer?
+WallpaperExtensionKit.VideoPlayerLayer.init(coder: __C.NSCoder) -> WallpaperExtensionKit.VideoPlayerLayer?
+WallpaperExtensionKit.VideoPlayerLayer.__allocating_init(layer: Any) -> WallpaperExtensionKit.VideoPlayerLayer
+WallpaperExtensionKit.VideoPlayerLayer.init(layer: Any) -> WallpaperExtensionKit.VideoPlayerLayer
+WallpaperExtensionKit.VideoPlayerLayer.__allocating_init(player: WallpaperExtensionKit.VideoPlayer, videoGravity: WallpaperExtensionKit.Video.VideoGravity) -> WallpaperExtensionKit.VideoPlayerLayer
+dispatch thunk of WallpaperExtensionKit.VideoPlayerLayer.__allocating_init(player: WallpaperExtensionKit.VideoPlayer, videoGravity: WallpaperExtensionKit.Video.VideoGravity) -> WallpaperExtensionKit.VideoPlayerLayer
+method descriptor for WallpaperExtensionKit.VideoPlayerLayer.__allocating_init(player: WallpaperExtensionKit.VideoPlayer, videoGravity: WallpaperExtensionKit.Video.VideoGravity) -> WallpaperExtensionKit.VideoPlayerLayer
+WallpaperExtensionKit.VideoPlayerLayer.init(player: WallpaperExtensionKit.VideoPlayer, videoGravity: WallpaperExtensionKit.Video.VideoGravity) -> WallpaperExtensionKit.VideoPlayerLayer
+WallpaperExtensionKit.VideoPlayerLayer.player.getter : WallpaperExtensionKit.VideoPlayer
+property descriptor for WallpaperExtensionKit.VideoPlayerLayer.player : WallpaperExtensionKit.VideoPlayer
+WallpaperExtensionKit.VideoPlayerLayer.__allocating_init() -> WallpaperExtensionKit.VideoPlayerLayer
+WallpaperExtensionKit.VideoPlayerLayer.init() -> WallpaperExtensionKit.VideoPlayerLayer
+type metadata accessor for WallpaperExtensionKit.VideoPlayerLayer
+nominal type descriptor for WallpaperExtensionKit.VideoPlayerLayer
+class metadata base offset for WallpaperExtensionKit.VideoPlayerLayer
+method lookup function for WallpaperExtensionKit.VideoPlayerLayer
+type metadata for WallpaperExtensionKit.VideoPlayerLayer
+WallpaperExtensionKit.VideoPlayerLayer.__deallocating_deinit
+WallpaperExtensionKit.AppearanceTrigger.systemAppearance.modify : WallpaperExtensionKit.WallpaperSystemAppearance
+WallpaperExtensionKit.AppearanceTrigger.systemAppearance.getter : WallpaperExtensionKit.WallpaperSystemAppearance
+property descriptor for WallpaperExtensionKit.AppearanceTrigger.systemAppearance : WallpaperExtensionKit.WallpaperSystemAppearance
+WallpaperExtensionKit.AppearanceTrigger.systemAppearance.setter : WallpaperExtensionKit.WallpaperSystemAppearance
+WallpaperExtensionKit.AppearanceTrigger.imageIndex.getter : Swift.Int
+property descriptor for WallpaperExtensionKit.AppearanceTrigger.imageIndex : Swift.Int
+WallpaperExtensionKit.AppearanceTrigger.activityState.modify : WallpaperExtensionKit.WallpaperActivityState
+WallpaperExtensionKit.AppearanceTrigger.activityState.getter : WallpaperExtensionKit.WallpaperActivityState
+property descriptor for WallpaperExtensionKit.AppearanceTrigger.activityState : WallpaperExtensionKit.WallpaperActivityState
+WallpaperExtensionKit.AppearanceTrigger.activityState.setter : WallpaperExtensionKit.WallpaperActivityState
+WallpaperExtensionKit.AppearanceTrigger.arm() -> ()
+WallpaperExtensionKit.AppearanceTrigger.__allocating_init(data: Foundation.Data, destination: WallpaperExtensionKit.WallpaperDestination, style: __C.DesktopPictureDynamicStyle, activityState: WallpaperExtensionKit.WallpaperActivityState, systemAppearance: WallpaperExtensionKit.WallpaperSystemAppearance, handler: (Swift.Int, Swift.Bool) -> ()) throws -> WallpaperExtensionKit.AppearanceTrigger
+dispatch thunk of WallpaperExtensionKit.AppearanceTrigger.__allocating_init(data: Foundation.Data, destination: WallpaperExtensionKit.WallpaperDestination, style: __C.DesktopPictureDynamicStyle, activityState: WallpaperExtensionKit.WallpaperActivityState, systemAppearance: WallpaperExtensionKit.WallpaperSystemAppearance, handler: (Swift.Int, Swift.Bool) -> ()) throws -> WallpaperExtensionKit.AppearanceTrigger
+method descriptor for WallpaperExtensionKit.AppearanceTrigger.__allocating_init(data: Foundation.Data, destination: WallpaperExtensionKit.WallpaperDestination, style: __C.DesktopPictureDynamicStyle, activityState: WallpaperExtensionKit.WallpaperActivityState, systemAppearance: WallpaperExtensionKit.WallpaperSystemAppearance, handler: (Swift.Int, Swift.Bool) -> ()) throws -> WallpaperExtensionKit.AppearanceTrigger
+WallpaperExtensionKit.AppearanceTrigger.init(data: Foundation.Data, destination: WallpaperExtensionKit.WallpaperDestination, style: __C.DesktopPictureDynamicStyle, activityState: WallpaperExtensionKit.WallpaperActivityState, systemAppearance: WallpaperExtensionKit.WallpaperSystemAppearance, handler: (Swift.Int, Swift.Bool) -> ()) throws -> WallpaperExtensionKit.AppearanceTrigger
+WallpaperExtensionKit.AppearanceTrigger.disarm() -> ()
+protocol conformance descriptor for WallpaperExtensionKit.AppearanceTrigger : WallpaperExtensionKit.WallpaperTrigger in WallpaperExtensionKit
+protocol witness table for WallpaperExtensionKit.AppearanceTrigger : WallpaperExtensionKit.WallpaperTrigger in WallpaperExtensionKit
+type metadata accessor for WallpaperExtensionKit.AppearanceTrigger
+metaclass for WallpaperExtensionKit.AppearanceTrigger
+nominal type descriptor for WallpaperExtensionKit.AppearanceTrigger
+class metadata base offset for WallpaperExtensionKit.AppearanceTrigger
+method lookup function for WallpaperExtensionKit.AppearanceTrigger
+type metadata for WallpaperExtensionKit.AppearanceTrigger
+WallpaperExtensionKit.AppearanceTrigger.__deallocating_deinit
+WallpaperExtensionKit.AppearanceTrigger.deinit
+protocol descriptor for WallpaperExtensionKit.ShuffleItemLoader
+dispatch thunk of WallpaperExtensionKit.ShuffleItemLoader.load(for: A.T, allowsNetworkAccess: Swift.Bool) async throws -> A.R
+async function pointer to dispatch thunk of WallpaperExtensionKit.ShuffleItemLoader.load(for: A.T, allowsNetworkAccess: Swift.Bool) async throws -> A.R
+method descriptor for WallpaperExtensionKit.ShuffleItemLoader.load(for: A.T, allowsNetworkAccess: Swift.Bool) async throws -> A.R
+protocol requirements base descriptor for WallpaperExtensionKit.ShuffleItemLoader
+WallpaperExtensionKit.RandomItemShuffler.id.getter : Swift.String
+property descriptor for WallpaperExtensionKit.RandomItemShuffler.id : Swift.String
+WallpaperExtensionKit.RandomItemShuffler.shuffle([A]) -> [A]
+WallpaperExtensionKit.RandomItemShuffler.init() -> WallpaperExtensionKit.RandomItemShuffler<A>
+type metadata accessor for WallpaperExtensionKit.RandomItemShuffler
+nominal type descriptor for WallpaperExtensionKit.RandomItemShuffler
+protocol conformance descriptor for WallpaperExtensionKit.RandomItemShuffler<A> : WallpaperExtensionKit.ItemShuffler in WallpaperExtensionKit
+protocol conformance descriptor for WallpaperExtensionKit.RandomItemShuffler<A> : Swift.Identifiable in WallpaperExtensionKit
+WallpaperExtensionKit.ShuffleCyclerFactory.__allocating_init() -> WallpaperExtensionKit.ShuffleCyclerFactory<A, B>
+dispatch thunk of WallpaperExtensionKit.ShuffleCyclerFactory.__allocating_init() -> WallpaperExtensionKit.ShuffleCyclerFactory<A, B>
+method descriptor for WallpaperExtensionKit.ShuffleCyclerFactory.__allocating_init() -> WallpaperExtensionKit.ShuffleCyclerFactory<A, B>
+WallpaperExtensionKit.ShuffleCyclerFactory.init() -> WallpaperExtensionKit.ShuffleCyclerFactory<A, B>
+type metadata accessor for WallpaperExtensionKit.ShuffleCyclerFactory
+nominal type descriptor for WallpaperExtensionKit.ShuffleCyclerFactory
+class metadata base offset for WallpaperExtensionKit.ShuffleCyclerFactory
+method lookup function for WallpaperExtensionKit.ShuffleCyclerFactory
+WallpaperExtensionKit.ShuffleCyclerFactory.__deallocating_deinit
+WallpaperExtensionKit.ShuffleCyclerFactory.deinit
+static WallpaperExtensionKit.DisplayLinkEventDrain.sharedInstance.getter : WallpaperExtensionKit.DisplayLinkEventDrain
+property descriptor for static WallpaperExtensionKit.DisplayLinkEventDrain.sharedInstance : WallpaperExtensionKit.DisplayLinkEventDrain
+dispatch thunk of WallpaperExtensionKit.DisplayLinkEventDrain.begin() -> ()
+method descriptor for WallpaperExtensionKit.DisplayLinkEventDrain.begin() -> ()
+type metadata accessor for WallpaperExtensionKit.DisplayLinkEventDrain
+metaclass for WallpaperExtensionKit.DisplayLinkEventDrain
+nominal type descriptor for WallpaperExtensionKit.DisplayLinkEventDrain
+class metadata base offset for WallpaperExtensionKit.DisplayLinkEventDrain
+method lookup function for WallpaperExtensionKit.DisplayLinkEventDrain
+type metadata for WallpaperExtensionKit.DisplayLinkEventDrain
+WallpaperExtensionKit.DisplayLinkEventDrain.__deallocating_deinit
+WallpaperExtensionKit.DisplayLinkEventDrain.deinit
+WallpaperExtensionKit.SequentialItemShuffler.id.getter : Swift.String
+property descriptor for WallpaperExtensionKit.SequentialItemShuffler.id : Swift.String
+WallpaperExtensionKit.SequentialItemShuffler.shuffle([A]) -> [A]
+WallpaperExtensionKit.SequentialItemShuffler.init() -> WallpaperExtensionKit.SequentialItemShuffler<A>
+type metadata accessor for WallpaperExtensionKit.SequentialItemShuffler
+nominal type descriptor for WallpaperExtensionKit.SequentialItemShuffler
+protocol conformance descriptor for WallpaperExtensionKit.SequentialItemShuffler<A> : WallpaperExtensionKit.ItemShuffler in WallpaperExtensionKit
+protocol conformance descriptor for WallpaperExtensionKit.SequentialItemShuffler<A> : Swift.Identifiable in WallpaperExtensionKit
+WallpaperExtensionKit.DownloadConditionsMonitor.isNetworkReachable.getter : Swift.Bool
+property descriptor for WallpaperExtensionKit.DownloadConditionsMonitor.isNetworkReachable : Swift.Bool
+WallpaperExtensionKit.DownloadConditionsMonitor.allowsBackgroundDownloads.getter : Swift.Bool
+property descriptor for WallpaperExtensionKit.DownloadConditionsMonitor.allowsBackgroundDownloads : Swift.Bool
+static WallpaperExtensionKit.DownloadConditionsMonitor.shared.getter : WallpaperExtensionKit.DownloadConditionsMonitor
+property descriptor for static WallpaperExtensionKit.DownloadConditionsMonitor.shared : WallpaperExtensionKit.DownloadConditionsMonitor
+type metadata accessor for WallpaperExtensionKit.DownloadConditionsMonitor
+nominal type descriptor for WallpaperExtensionKit.DownloadConditionsMonitor
+type metadata for WallpaperExtensionKit.DownloadConditionsMonitor
+WallpaperExtensionKit.PassthroughShuffleItemLoader.load(for: A, allowsNetworkAccess: Swift.Bool) async throws -> A
+async function pointer to WallpaperExtensionKit.PassthroughShuffleItemLoader.load(for: A, allowsNetworkAccess: Swift.Bool) async throws -> A
+WallpaperExtensionKit.PassthroughShuffleItemLoader.init() -> WallpaperExtensionKit.PassthroughShuffleItemLoader<A>
+type metadata accessor for WallpaperExtensionKit.PassthroughShuffleItemLoader
+nominal type descriptor for WallpaperExtensionKit.PassthroughShuffleItemLoader
+protocol conformance descriptor for WallpaperExtensionKit.PassthroughShuffleItemLoader<A> : WallpaperExtensionKit.ShuffleItemLoader in WallpaperExtensionKit
+type metadata accessor for WallpaperExtensionKit.SecurityScopedURLAccessToken
+nominal type descriptor for WallpaperExtensionKit.SecurityScopedURLAccessToken
+type metadata for WallpaperExtensionKit.SecurityScopedURLAccessToken
+enum case for WallpaperExtensionKit.Video.VideoGravity.resizeAspectFit(WallpaperExtensionKit.Video.VideoGravity.Type) -> WallpaperExtensionKit.Video.VideoGravity
+enum case for WallpaperExtensionKit.Video.VideoGravity.resizeAspectFill(WallpaperExtensionKit.Video.VideoGravity.Type) -> WallpaperExtensionKit.Video.VideoGravity
+enum case for WallpaperExtensionKit.Video.VideoGravity.resize(WallpaperExtensionKit.Video.VideoGravity.Type) -> WallpaperExtensionKit.Video.VideoGravity
+WallpaperExtensionKit.Video.VideoGravity.init(rawValue: Swift.String) -> WallpaperExtensionKit.Video.VideoGravity?
+WallpaperExtensionKit.Video.VideoGravity.rawValue.getter : Swift.String
+property descriptor for WallpaperExtensionKit.Video.VideoGravity.rawValue : Swift.String
+type metadata accessor for WallpaperExtensionKit.Video.VideoGravity
+nominal type descriptor for WallpaperExtensionKit.Video.VideoGravity
+type metadata for WallpaperExtensionKit.Video.VideoGravity
+protocol conformance descriptor for WallpaperExtensionKit.Video.VideoGravity : Swift.Encodable in WallpaperExtensionKit
+protocol conformance descriptor for WallpaperExtensionKit.Video.VideoGravity : Swift.Hashable in WallpaperExtensionKit
+protocol conformance descriptor for WallpaperExtensionKit.Video.VideoGravity : Swift.Equatable in WallpaperExtensionKit
+protocol conformance descriptor for WallpaperExtensionKit.Video.VideoGravity : Swift.RawRepresentable in WallpaperExtensionKit
+protocol conformance descriptor for WallpaperExtensionKit.Video.VideoGravity : Swift.Decodable in WallpaperExtensionKit
+WallpaperExtensionKit.Video.Environment.init(orientation: WallpaperExtensionKit.Video.Orientation, systemAppearance: WallpaperExtensionKit.WallpaperSystemAppearance, solarVariantIndex: Swift.Int?) -> WallpaperExtensionKit.Video.Environment
+WallpaperExtensionKit.Video.Environment.orientation.getter : WallpaperExtensionKit.Video.Orientation
+property descriptor for WallpaperExtensionKit.Video.Environment.orientation : WallpaperExtensionKit.Video.Orientation
+WallpaperExtensionKit.Video.Environment.systemAppearance.getter : WallpaperExtensionKit.WallpaperSystemAppearance
+property descriptor for WallpaperExtensionKit.Video.Environment.systemAppearance : WallpaperExtensionKit.WallpaperSystemAppearance
+WallpaperExtensionKit.Video.Environment.solarVariantIndex.getter : Swift.Int?
+property descriptor for WallpaperExtensionKit.Video.Environment.solarVariantIndex : Swift.Int?
+type metadata accessor for WallpaperExtensionKit.Video.Environment
+nominal type descriptor for WallpaperExtensionKit.Video.Environment
+type metadata for WallpaperExtensionKit.Video.Environment
+static WallpaperExtensionKit.Video.Orientation.== infix(WallpaperExtensionKit.Video.Orientation, WallpaperExtensionKit.Video.Orientation) -> Swift.Bool
+WallpaperExtensionKit.Video.Orientation.init(from: Swift.Decoder) throws -> WallpaperExtensionKit.Video.Orientation
+WallpaperExtensionKit.Video.Orientation.hash(into: inout Swift.Hasher) -> ()
+WallpaperExtensionKit.Video.Orientation.encode(to: Swift.Encoder) throws -> ()
+enum case for WallpaperExtensionKit.Video.Orientation.portrait(WallpaperExtensionKit.Video.Orientation.Type) -> WallpaperExtensionKit.Video.Orientation
+WallpaperExtensionKit.Video.Orientation.hashValue.getter : Swift.Int
+property descriptor for WallpaperExtensionKit.Video.Orientation.hashValue : Swift.Int
+enum case for WallpaperExtensionKit.Video.Orientation.landscape(WallpaperExtensionKit.Video.Orientation.Type) -> WallpaperExtensionKit.Video.Orientation
+type metadata accessor for WallpaperExtensionKit.Video.Orientation
+nominal type descriptor for WallpaperExtensionKit.Video.Orientation
+type metadata for WallpaperExtensionKit.Video.Orientation
+protocol conformance descriptor for WallpaperExtensionKit.Video.Orientation : Swift.Encodable in WallpaperExtensionKit
+protocol conformance descriptor for WallpaperExtensionKit.Video.Orientation : Swift.Hashable in WallpaperExtensionKit
+protocol conformance descriptor for WallpaperExtensionKit.Video.Orientation : Swift.Equatable in WallpaperExtensionKit
+protocol conformance descriptor for WallpaperExtensionKit.Video.Orientation : Swift.Decodable in WallpaperExtensionKit
+WallpaperExtensionKit.Video.allVariants.getter : [WallpaperExtensionKit.Video.Variant]
+property descriptor for WallpaperExtensionKit.Video.allVariants : [WallpaperExtensionKit.Video.Variant]
+static WallpaperExtensionKit.Video.SolarPosition.== infix(WallpaperExtensionKit.Video.SolarPosition, WallpaperExtensionKit.Video.SolarPosition) -> Swift.Bool
+WallpaperExtensionKit.Video.SolarPosition.init(from: Swift.Decoder) throws -> WallpaperExtensionKit.Video.SolarPosition
+WallpaperExtensionKit.Video.SolarPosition.hash(into: inout Swift.Hasher) -> ()
+WallpaperExtensionKit.Video.SolarPosition.encode(to: Swift.Encoder) throws -> ()
+WallpaperExtensionKit.Video.SolarPosition.azimuth.getter : Swift.Double
+property descriptor for WallpaperExtensionKit.Video.SolarPosition.azimuth : Swift.Double
+WallpaperExtensionKit.Video.SolarPosition.init(altitude: Swift.Double, azimuth: Swift.Double) -> WallpaperExtensionKit.Video.SolarPosition
+WallpaperExtensionKit.Video.SolarPosition.altitude.getter : Swift.Double
+property descriptor for WallpaperExtensionKit.Video.SolarPosition.altitude : Swift.Double
+WallpaperExtensionKit.Video.SolarPosition.hashValue.getter : Swift.Int
+property descriptor for WallpaperExtensionKit.Video.SolarPosition.hashValue : Swift.Int
+type metadata accessor for WallpaperExtensionKit.Video.SolarPosition
+nominal type descriptor for WallpaperExtensionKit.Video.SolarPosition
+type metadata for WallpaperExtensionKit.Video.SolarPosition
+protocol conformance descriptor for WallpaperExtensionKit.Video.SolarPosition : Swift.Encodable in WallpaperExtensionKit
+protocol conformance descriptor for WallpaperExtensionKit.Video.SolarPosition : Swift.Hashable in WallpaperExtensionKit
+protocol conformance descriptor for WallpaperExtensionKit.Video.SolarPosition : Swift.Equatable in WallpaperExtensionKit
+protocol conformance descriptor for WallpaperExtensionKit.Video.SolarPosition : Swift.Decodable in WallpaperExtensionKit
+WallpaperExtensionKit.Video.additionalVariants.getter : [WallpaperExtensionKit.Video.Variant]
+property descriptor for WallpaperExtensionKit.Video.additionalVariants : [WallpaperExtensionKit.Video.Variant]
+WallpaperExtensionKit.Video.id.getter : Swift.String
+property descriptor for WallpaperExtensionKit.Video.id : Swift.String
+WallpaperExtensionKit.Video.init(url: Foundation.URL, videoGravity: WallpaperExtensionKit.Video.VideoGravity) -> WallpaperExtensionKit.Video
+WallpaperExtensionKit.Video.init(url: Foundation.URL) -> WallpaperExtensionKit.Video
+WallpaperExtensionKit.Video.init(from: Swift.Decoder) throws -> WallpaperExtensionKit.Video
+WallpaperExtensionKit.Video.match(against: WallpaperExtensionKit.Video.Environment) -> WallpaperExtensionKit.Video.Variant
+WallpaperExtensionKit.Video.encode(to: Swift.Encoder) throws -> ()
+WallpaperExtensionKit.Video.Variant.orientation.getter : WallpaperExtensionKit.Video.Orientation?
+property descriptor for WallpaperExtensionKit.Video.Variant.orientation : WallpaperExtensionKit.Video.Orientation?
+WallpaperExtensionKit.Video.Variant.videoGravity.getter : WallpaperExtensionKit.Video.VideoGravity
+property descriptor for WallpaperExtensionKit.Video.Variant.videoGravity : WallpaperExtensionKit.Video.VideoGravity
+WallpaperExtensionKit.Video.Variant.systemAppearance.getter : WallpaperExtensionKit.WallpaperSystemAppearance?
+property descriptor for WallpaperExtensionKit.Video.Variant.systemAppearance : WallpaperExtensionKit.WallpaperSystemAppearance?
+WallpaperExtensionKit.Video.Variant.url.getter : Foundation.URL
+property descriptor for WallpaperExtensionKit.Video.Variant.url : Foundation.URL
+WallpaperExtensionKit.Video.Variant.init(url: Foundation.URL, orientation: WallpaperExtensionKit.Video.Orientation?, systemAppearance: WallpaperExtensionKit.WallpaperSystemAppearance?, solar: WallpaperExtensionKit.Video.SolarPosition?, videoGravity: WallpaperExtensionKit.Video.VideoGravity) -> WallpaperExtensionKit.Video.Variant
+WallpaperExtensionKit.Video.Variant.init(url: Foundation.URL, orientation: WallpaperExtensionKit.Video.Orientation?, systemAppearance: WallpaperExtensionKit.WallpaperSystemAppearance?, solar: WallpaperExtensionKit.Video.SolarPosition?) -> WallpaperExtensionKit.Video.Variant
+WallpaperExtensionKit.Video.Variant.init(url: Foundation.URL, orientation: WallpaperExtensionKit.Video.Orientation?, systemAppearance: WallpaperExtensionKit.WallpaperSystemAppearance?) -> WallpaperExtensionKit.Video.Variant
+WallpaperExtensionKit.Video.Variant.init(from: Swift.Decoder) throws -> WallpaperExtensionKit.Video.Variant
+WallpaperExtensionKit.Video.Variant.solar.getter : WallpaperExtensionKit.Video.SolarPosition?
+property descriptor for WallpaperExtensionKit.Video.Variant.solar : WallpaperExtensionKit.Video.SolarPosition?
+WallpaperExtensionKit.Video.Variant.encode(to: Swift.Encoder) throws -> ()
+type metadata accessor for WallpaperExtensionKit.Video.Variant
+nominal type descriptor for WallpaperExtensionKit.Video.Variant
+type metadata for WallpaperExtensionKit.Video.Variant
+protocol conformance descriptor for WallpaperExtensionKit.Video.Variant : Swift.Encodable in WallpaperExtensionKit
+protocol conformance descriptor for WallpaperExtensionKit.Video.Variant : Swift.Decodable in WallpaperExtensionKit
+WallpaperExtensionKit.Video.allURLs.getter : [Foundation.URL]
+property descriptor for WallpaperExtensionKit.Video.allURLs : [Foundation.URL]
+WallpaperExtensionKit.Video.default.getter : WallpaperExtensionKit.Video.Variant
+property descriptor for WallpaperExtensionKit.Video.default : WallpaperExtensionKit.Video.Variant
+WallpaperExtensionKit.Video.init(variants: [WallpaperExtensionKit.Video.Variant]) -> WallpaperExtensionKit.Video
+type metadata accessor for WallpaperExtensionKit.Video
+nominal type descriptor for WallpaperExtensionKit.Video
+type metadata for WallpaperExtensionKit.Video
+protocol conformance descriptor for WallpaperExtensionKit.Video : Swift.Encodable in WallpaperExtensionKit
+protocol conformance descriptor for WallpaperExtensionKit.Video : Swift.Decodable in WallpaperExtensionKit
+protocol conformance descriptor for WallpaperExtensionKit.Video : Swift.Identifiable in WallpaperExtensionKit
+WallpaperExtensionKit.Video.init(WallpaperExtensionKit.Video.Variant, WallpaperExtensionKit.Video.Variant...) -> WallpaperExtensionKit.Video

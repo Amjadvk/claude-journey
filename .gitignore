@@ -1,0 +1,23 @@
+# dependencies and build output
+node_modules/
+dist/
+wip/
+*.app
+*.saver
+.DS_Store
+
+# test logs
+*.log
+
+# compiled test tools (their sources stay tracked)
+re/*
+!re/*.swift
+!re/*.m
+!re/*.py
+!re/*.txt
+!re/*.syms
+!re/*.dem
+
+# local snapshots that don't belong in history
+backups/*.tgz
+backups/wallpaper-store/
