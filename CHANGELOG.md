@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.2.0
+
+- Deep Space has a new look: the mascot now floats just above a giant planet's rings, with icy chunks drifting past and the banded planet filling the sky.
+
 ## 3.1.0
 
 - First QStore release, under its new name: Clawper (formerly Claude Journey).

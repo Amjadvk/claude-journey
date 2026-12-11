@@ -222,8 +222,17 @@ final class Engine {
         gpu = try GPU(device: device)
         self.quality = quality
         shared = try SharedObjects(gpu: gpu, world: world)
+        let space: Stop
+        // Deep Space is the ring-plane look; JOURNEY_SPACE=a|b picks the other candidates, =classic the old scene.
+        let spaceLook = ProcessInfo.processInfo.environment["JOURNEY_SPACE"] ?? "c"
+        if spaceLook == "classic" {
+            space = try SpaceStop(gpu: gpu, shared: shared, quality: quality)
+        } else {
+            let v = spaceLook.first.flatMap { "abc".contains($0) ? $0 : nil } ?? "c"
+            space = try SpaceAltStop(gpu: gpu, shared: shared, quality: quality, variant: v)
+        }
         stops = [try MeadowStop(gpu: gpu, shared: shared, quality: quality),
-                 try SpaceStop(gpu: gpu, shared: shared, quality: quality),
+                 space,
                  try DeepStop(gpu: gpu, shared: shared, quality: quality),
                  try TrainStop(gpu: gpu, shared: shared, quality: quality),
                  try RainStop(gpu: gpu, shared: shared, quality: quality),

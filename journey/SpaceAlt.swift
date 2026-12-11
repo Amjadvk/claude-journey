@@ -1,0 +1,208 @@
+// Clawper — the Deep Space stop. Default is c (rings); JOURNEY_SPACE=a|b shows the other candidates.
+//   a  Planetrise: low orbit over an ocean world at dawn, the sun cresting its limb.
+//   b  Nebula: inside a star-forming cloud, dust pillars backlit by a young cluster.
+//   c  Rings: skimming just above a ring plane, a giant planet filling the sky.
+// Same entry/exit channels and mascot drift as the original SpaceStop.
+import Metal
+import simd
+
+final class SpaceAltStop: Stop {
+    let name = "Deep Space"
+    let arrives = Channel.up
+    let leaves = Channel.down
+    private let v: Character
+    private let gpu: GPU
+    private let shared: SharedObjects
+    private let bgPSO: MTLRenderPipelineState
+    private let sky: MTLTexture
+    private var rocks: [RockMesh] = []
+    private let dustVB: MTLBuffer
+    private let dustCount: Int
+    private var t: Float = 120
+
+    private struct Chunk { var pos: V3; var scale: V3; var axis: V3; var spin: Float; var mesh: Int; var tone: Float; var seed: Float }
+    private var chunks: [Chunk] = []
+    // ring variant geometry
+    private var ringP = V3(), ringA = V3(0, 1, 0)
+
+    init(gpu: GPU, shared: SharedObjects, quality: Quality, variant: Character) throws {
+        self.v = variant
+        self.gpu = gpu
+        self.shared = shared
+        bgPSO = try gpu.pso("fsq_vs", "spx_\(variant)_bg_fs")
+
+        // bake the far sky once, in strips so no single GPU pass runs long
+        let n = variant == "b" ? (quality == .low ? 2048 : 3072) : quality.nebula
+        sky = gpu.tex(n, n / 2, GPU.hdr, [.renderTarget, .shaderRead], .private)
+        let bake = try gpu.pso("fsq_vs", "spx_\(variant)_bake_fs", samples: 1, depth: false)
+        let strips = variant == "b" ? 16 : 1
+        var last: MTLCommandBuffer?
+        for s in 0..<strips {
+            guard let cmd = gpu.queue.makeCommandBuffer() else { break }
+            let rp = MTLRenderPassDescriptor()
+            rp.colorAttachments[0].texture = sky
+            rp.colorAttachments[0].loadAction = s == 0 ? .dontCare : .load
+            rp.colorAttachments[0].storeAction = .store
+            if let e = cmd.makeRenderCommandEncoder(descriptor: rp) {
+                let h = n / 2 / strips
+                e.setScissorRect(MTLScissorRect(x: 0, y: s * h, width: n, height: s == strips - 1 ? n / 2 - s * h : h))
+                e.setRenderPipelineState(bake)
+                e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+                e.endEncoding()
+            }
+            cmd.commit()
+            last = cmd
+        }
+        last?.waitUntilCompleted()
+        if variant == "b" {
+            // the volume is ray-marched with jitter; soften it so the grain never shows when magnified
+            let tmp = gpu.tex(n, n / 2, GPU.hdr, [.renderTarget, .shaderRead], .private)
+            let blur = try gpu.pso("fsq_vs", "spx_blur_fs", samples: 1, depth: false)
+            for (src, dst, dir) in [(sky, tmp, SIMD2<Float>(1, 0)), (tmp, sky, SIMD2<Float>(0, 1))] {
+                guard let cmd = gpu.queue.makeCommandBuffer() else { break }
+                let rp = MTLRenderPassDescriptor()
+                rp.colorAttachments[0].texture = dst
+                rp.colorAttachments[0].loadAction = .dontCare
+                rp.colorAttachments[0].storeAction = .store
+                if let e = cmd.makeRenderCommandEncoder(descriptor: rp) {
+                    var d = dir
+                    e.setRenderPipelineState(blur)
+                    e.setFragmentTexture(src, index: 0)
+                    e.setFragmentBytes(&d, length: MemoryLayout<SIMD2<Float>>.stride, index: 0)
+                    e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+                    e.endEncoding()
+                }
+                cmd.commit()
+                cmd.waitUntilCompleted()
+            }
+        }
+
+        var rng = Rng(9191)
+        var dust: [PtI] = []
+        switch variant {
+        case "c":
+            // the ring plane sits ~1.3 units below the camera, the planet far ahead and to the right
+            ringA = simd_normalize(V3(0, 1, 0.05))
+            var P = V3(sinf(0.68) * 200, 0, -cosf(0.68) * 200)
+            P += ringA * (-1.3 - simd_dot(P, ringA))          // camera height above the plane = 1.3
+            ringP = P
+            rocks = [11.2, 23.7, 41.9].map { s in buildRockMesh(gpu: gpu, subdiv: 4, seed: s, rough: 0.55) { $0 } }
+            for _ in 0..<34 {
+                let x = rng.range(-16, 14), z = -rng.range(4, 46)
+                if abs(x + 0.6) < 2.6 && z > -9 { continue }              // keep clear of the mascot's path
+                var p = V3(x, 0, z)
+                p += ringA * (-1.3 - simd_dot(p, ringA) + rng.range(-0.25, 0.35))
+                let s = rng.range(0.08, 0.55) * (rng.next() < 0.12 ? 2.2 : 1)
+                chunks.append(Chunk(pos: p, scale: V3(s, s * rng.range(0.6, 0.9), s * rng.range(0.7, 1)),
+                                    axis: simd_normalize(V3(rng.range(-1, 1), 1, rng.range(-1, 1))),
+                                    spin: rng.range(0.01, 0.06), mesh: Int(rng.next() * 3) % 3,
+                                    tone: rng.range(4.5, 7.5), seed: rng.range(0, 20)))
+            }
+            for _ in 0..<1600 {          // fine ring grains right around us
+                var p = V3(rng.range(-10, 10), 0, -rng.range(0.5, 24))
+                p += ringA * (-1.3 - simd_dot(p, ringA) + rng.range(-0.15, 0.2))
+                dust.append(PtI(pos: V4(p, 0.004), col: V4(V3(0.9, 0.86, 0.8) * rng.range(0.15, 0.6), 3)))
+            }
+        case "b":
+            for _ in 0..<520 {
+                dust.append(PtI(pos: V4(rng.range(-10, 10), rng.range(-5, 5), -rng.range(1.0, 22), 0.006),
+                                col: V4(V3(1.0, 0.78, 0.6) * rng.range(0.15, 0.55), 2)))
+            }
+        default:
+            for _ in 0..<140 {
+                dust.append(PtI(pos: V4(rng.range(-10, 10), rng.range(-5, 5), -rng.range(2.0, 22), 0.004),
+                                col: V4(V3(0.8, 0.85, 1.0) * rng.range(0.1, 0.35), 2)))
+            }
+        }
+        if dust.isEmpty { dust.append(PtI(pos: V4(0, 0, 0, 0), col: V4(0, 0, 0, 2))) }
+        dustVB = gpu.buf(dust); dustCount = dust.count
+    }
+
+    func step(dt: Float) { t += dt }
+
+    func encode(_ e: MTLRenderCommandEncoder, size: V2, phase: Phase) {
+        var offY: Float = 0
+        var camPitch: Float = 0
+        switch phase {
+        case .idle: break
+        case .arriving(let a):
+            offY = -powf(1 - ease(a / 0.9), 1.6) * 7
+            camPitch = -(1 - ease(a)) * 0.15
+        case .leaving(let l):
+            offY = -powf(ease(l / 0.6), 2) * 9
+            camPitch = -ease(l / 0.7) * 0.35
+        }
+        let eye = V3(sinf(t * 0.05) * 0.18, sinf(t * 0.041) * 0.12, 0)
+        let basePitch: Float = v == "a" ? -0.05 : (v == "c" ? 0.03 : 0.01)
+        let target = eye + dirFrom(yaw: -0.03 + sinf(t * 0.02) * 0.02, pitch: basePitch + camPitch) * 10
+        let fovy: Float = size.x / size.y < 1.4 ? 0.9 : 0.74
+        var cam = Cam()
+        cam.setup(eye: eye, target: target, fovy: fovy, size: size, time: t, far: 2000)
+
+        var rig: LightRig
+        switch v {
+        case "a":
+            // sun just cresting the limb, low and to the right; the planet below fills the lower frame
+            let L = simd_normalize(V3(0.62, -0.185, -1))
+            cam.sunDir = V4(L, 0)
+            cam.sunCol = V4(2.4, 2.2, 1.95, 0)
+            let R: Float = 60
+            cam.p0 = V4(simd_normalize(V3(-0.07, -1, -0.06)) * (R + 1.4), R)
+            cam.p1 = V4(t * 0.0009, 0, 0, 0)
+            rig = LightRig(keyDir: V4(simd_normalize(V3(0.45, 0.1, 0.6)), 0), keyCol: V4(0.95, 0.78, 0.62, 0),
+                           rimDir: V4(simd_normalize(V3(0.62, -0.05, -0.8)), 0), rimCol: V4(1.6, 0.95, 0.55, 0),
+                           ambTop: V4(0.03, 0.035, 0.05, 0), ambBot: V4(0.05, 0.08, 0.13, 0), fog: V4(0, 0, 0, 0))
+        case "b":
+            let L = simd_normalize(V3(42, 30, -110))
+            cam.sunDir = V4(L, 0)
+            cam.sunCol = V4(1.6, 1.7, 1.9, 0)
+            rig = LightRig(keyDir: V4(simd_normalize(V3(0.3, 0.35, 0.7)), 0), keyCol: V4(0.7, 0.8, 0.9, 0),
+                           rimDir: V4(L, 0), rimCol: V4(1.1, 1.3, 1.45, 0),
+                           ambTop: V4(0.03, 0.05, 0.06, 0), ambBot: V4(0.07, 0.035, 0.025, 0), fog: V4(0, 0, 0, 0))
+        default:
+            let L = simd_normalize(V3(-0.75, 0.38, -0.45))
+            cam.sunDir = V4(L, 0)
+            cam.sunCol = V4(2.3, 2.15, 1.95, 0)
+            cam.p0 = V4(ringP, 92)
+            cam.p1 = V4(ringA, t * 0.0015)
+            cam.p2 = V4(1.25, 2.35, t, 0)
+            rig = LightRig(keyDir: V4(simd_normalize(V3(-0.35, 0.45, 0.8)), 0), keyCol: V4(1.15, 1.08, 1.0, 0),
+                           rimDir: V4(L, 0), rimCol: V4(1.3, 1.2, 1.05, 0),
+                           ambTop: V4(0.03, 0.03, 0.035, 0), ambBot: V4(0.09, 0.08, 0.065, 0), fog: V4(0, 0, 0, 0))
+        }
+
+        e.setCullMode(.none)
+        for c in chunks {
+            let drift = simd_cross(ringA, V3(0, 0, 1)) * (t * 0.004)
+            let model = translation(c.pos + drift + V3(0, offY * 0.05, 0)) * rotAxis(t * c.spin + c.seed, c.axis) * scaling(c.scale)
+            var ru = RockU(model: model, contact: V4(), params: V4(0, 0, c.tone, c.seed * 7))
+            shared.drawRock(e, mesh: rocks[c.mesh], cam: &cam, u: &ru, rig: &rig)
+        }
+
+        var pose = Pose()
+        pose.scale = 0.62
+        let px = -0.6 + 1.5 * sinf(t * 0.029 + 1.0) + 0.3 * sinf(t * 0.071)
+        let py = 0.1 + 0.75 * sinf(t * 0.041 + 0.4) + offY + (v == "c" ? 0.15 : 0)
+        let pz = -6.0 + 1.3 * sinf(t * 0.023 + 2.0)
+        pose.pos = V3(px, py, pz)
+        pose.yaw = 0.35 * sinf(t * 0.037) - 0.1
+        pose.roll = 0.28 * sinf(t * 0.053 + 1)
+        pose.pitch = 0.18 * sinf(t * 0.061)
+        pose.open = eyeOpen(t)
+        pose.look = V2(0.7 * sinf(t * 0.08), 0.3 * sinf(t * 0.06 + 1))
+        for i in 0..<4 {
+            let fi = Float(i)
+            pose.legPitch[i] = 0.3 + 0.28 * sinf(t * 0.55 + fi * 0.9)
+            pose.legSwing[i] = (fi < 1.5 ? -1 : 1) * (0.12 + 0.08 * sinf(t * 0.4 + fi * 1.7))
+        }
+        shared.drawMascot(e, cam: &cam, pose: pose, rig: &rig)
+
+        e.setRenderPipelineState(bgPSO)
+        e.setDepthStencilState(gpu.depthRead)
+        e.setFragmentBytes(&cam, length: MemoryLayout<Cam>.stride, index: 1)
+        e.setFragmentTexture(sky, index: 0)
+        e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+
+        shared.drawPoints(e, buffer: dustVB, count: dustCount, cam: &cam)
+    }
+}
