@@ -5,7 +5,8 @@
 //      sunDir.xyz = toward the moon (w = mascot yaw), sunCol = moonlight.
 // Fragment buffer 2 (train_X): tod = (day, dawn, night, 0) from the real clock;
 //      ev = (station platform rel z or 1e5, passing train front rel z or 1e5, passing-train cover 0…1, 0).
-struct train_X { float4 tod; float4 ev; };
+// sea = (lush, dry, extra mist, moon phase 0…1 with 0 = always full); flags = (on the roof, 0, 0, 0)
+struct train_X { float4 tod; float4 ev; float4 sea; float4 flags; };
 
 // one colour for each look: the night (also the evening look), a cool misty dawn, a muted overcast day
 inline float3 train_tod(float3 nightC, float3 dawnC, float3 dayC, constant train_X& X) {
@@ -133,6 +134,14 @@ inline float3 train_sky(float3 rd, constant Cam& C, constant train_X& X, float b
     float2 mp = float2(dot(rd - M, mu1), dot(rd - M, mv1)) / mr;
     float maria = fbmN(mp * 2.2 + 3.0, 4);
     float3 mc = float3(0.95, 0.97, 1.0) * (1.25 - 0.35 * sstep(0.45, 0.7, maria)) * (0.85 + 0.15 * sqrt(saturate(1.0 - dot(mp, mp))));
+    // the real phase of the moon: a soft terminator, the dark side faintly lit by earthshine
+    if (X.sea.w > 0.0) {
+      float f = X.sea.w;
+      float k = cos(6.2831853 * f);
+      float sy = sqrt(saturate(1.0 - mp.y * mp.y));
+      float s = f < 0.5 ? (mp.x - k * sy) : (-k * sy - mp.x);
+      mc *= mix(0.035, 1.0, sstep(-0.08, 0.08, s));
+    }
     col = mix(col, mc * 1.8 * moonI + col * (1.0 - moonI), disc);
   }
   return col;
@@ -253,7 +262,8 @@ inline float3 train_outside(float3 ro, float3 rd, constant Cam& C, constant trai
     float3 field = float3(0.008, 0.012, 0.012) * (0.7 + 0.6 * fbmN(float2(zg * 0.02, dg * 0.05), 3));
     field += moonC * 0.02;
     // low mist lying over the fields, catching the moonlight
-    float mist = sstep(25.0, 120.0, dg) * (0.6 + 0.4 * fbmN(float2(zg * 0.01 + t * 0.02, dg * 0.02), 3));
+    float mist = sstep(25.0 - 15.0 * X.sea.z, 120.0, dg) * (0.6 + 0.4 * fbmN(float2(zg * 0.01 + t * 0.02, dg * 0.02), 3));
+    mist = min(1.0, mist * (1.0 + 1.2 * X.sea.z));
     field = mix(field, hor * 1.25 + moonC * 0.02, mist * 0.55);
     float3 rr = float3(rd.x, -rd.y, rd.z);
     float3 refl = mix(float3(0.026, 0.040, 0.078), float3(0.05, 0.065, 0.10), pow(saturate(dot(normalize(float3(rr.x, 0.0, rr.z)), M)), 4.0) * moonI) * 0.45;
@@ -264,6 +274,8 @@ inline float3 train_outside(float3 ro, float3 rd, constant Cam& C, constant trai
     float3 dayField = mix(float3(0.075, 0.092, 0.062) * fn, hor * 1.05, mist * 0.45);
     float3 dawnField = mix(float3(0.022, 0.03, 0.04) * fn, hor * 1.1, mist * 0.75);
     field = train_tod(field, dawnField, dayField, X);
+    field *= mix(float3(1.0), float3(0.85, 1.15, 0.8), X.sea.x * 0.5);
+    field = mix(field, field * float3(1.35, 1.1, 0.7), X.sea.y * 0.6);
     refl = train_tod(refl, hor * 0.8, hor * 0.85, X);
     float3 gc = mix(field, refl, lake);
     gc = mix(gc, hor * 0.9, sstep(40.0, 240.0, dg) * 0.5);
@@ -299,8 +311,9 @@ inline float3 train_outside(float3 ro, float3 rd, constant Cam& C, constant trai
     col = gc;
   }
 
-  // telegraph poles flicking past (box-filtered over the shutter so they blur instead of strobing)
-  {
+  // telegraph poles flicking past (box-filtered over the shutter so they blur instead of strobing);
+  // none seen from the roof, where they would flick right past the camera
+  if (X.flags.x < 0.5) {
     float s = 3.4 / -rd.x;
     float zw = ro.z + rd.z * s + trainZ;
     float y = ro.y + rd.y * s;

@@ -35,6 +35,8 @@ final class CloudsStop: Stop {
     private let vb, ib: MTLBuffer
     private let count: Int
     private var t: Float = 80
+    /// what the mascot gets up to this visit
+    private var plan = ActivityPlan()
 
     init(gpu: GPU, shared: SharedObjects, quality: Quality) throws {
         self.gpu = gpu
@@ -72,6 +74,17 @@ final class CloudsStop: Stop {
     }
 
     func step(dt: Float) { t += dt }
+
+    /// Each visit: the sun from a different bearing, a different stretch of the cloud sea, and the
+    /// balloon turned a little differently.
+    private var sunYaw: Float = 0.28, yawOff: Float = 0
+    func prepare(_ visit: Visit) {
+        plan = ActivityPlan(seed: visit.seed, options: [.hum, .curious, .nap])
+        guard visit.seed != 0 else { return }
+        t = 80 + visit.r(1) * 6000
+        sunYaw = 0.28 + (visit.r(2) - 0.5) * 0.5
+        yawOff = (visit.r(3) - 0.5) * 0.07
+    }
 
     // ---- geometry ---------------------------------------------------------------------------------
     /// Teardrop envelope with 12 gores that bulge slightly between the load tapes. Material 0.
@@ -177,7 +190,7 @@ final class CloudsStop: Stop {
         L.zen = mix3(\.zen); L.hor = mix3(\.hor); L.light = mix3(\.light); L.shade = mix3(\.shade)
         // the scene keeps its sun low and soft: never overhead, so daytime stays hazy rather than harsh
         let elev = max(-0.3, min(0.42, w.sunElev * 0.6 + 0.055))
-        L.sun = dirFrom(yaw: 0.28, pitch: elev)
+        L.sun = dirFrom(yaw: sunYaw, pitch: elev)
         L.night = w.night
         L.dir = simd_normalize(L.sun * (1 - w.night) + CloudsLook.moonDir * w.night)
         L.sunV = (1 - w.night) * smooth(-0.1, 0.01, elev)
@@ -220,7 +233,7 @@ final class CloudsStop: Stop {
         let narrow = size.x / size.y < 1.4
         let eye = V3(0.08 * sinf(t * 0.05), 0.04 * sinf(t * 0.037), narrow ? 1.2 : 0)
         let pitch: Float = -0.07 + 0.006 * sinf(t * 0.045) + lookUp
-        let target = eye + dirFrom(yaw: -0.035 + 0.01 * sinf(t * 0.023), pitch: pitch) * 10
+        let target = eye + dirFrom(yaw: -0.035 + yawOff + 0.01 * sinf(t * 0.023), pitch: pitch) * 10
         var cam = Cam()
         cam.setup(eye: eye, target: target, fovy: narrow ? 0.86 : 0.70, size: size, time: t, far: 12000)
 
@@ -260,7 +273,7 @@ final class CloudsStop: Stop {
             pose.legPitch[i] = 0.1 * sinf(t * 0.7 + fi)
             pose.legSwing[i] = (fi < 1.5 ? -1 : 1) * 0.04
         }
-        shared.drawMascot(e, cam: &cam, pose: pose, rig: &rig)
+        shared.drawMascot(e, cam: &cam, pose: shared.activity(pose, plan: plan, t: t), rig: &rig)
 
         // ---- the balloon
         e.setRenderPipelineState(objPSO)

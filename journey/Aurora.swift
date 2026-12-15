@@ -22,6 +22,8 @@ final class AuroraStop: Stop {
     private let boatVB, boatIB: MTLBuffer
     private let boatCount: Int
     private var t: Float = 30
+    /// what the mascot gets up to this visit
+    private var plan = ActivityPlan()
     private var auroraClock: Float = 200
     private var surge: Float = 0
 
@@ -40,6 +42,19 @@ final class AuroraStop: Stop {
         glowPSO = try gpu.pso("aurora_glow_vs", "aurora_glow_fs", blend: .additive)
         let (v, i) = AuroraStop.buildBoat()
         boatVB = gpu.buf(v); boatIB = gpu.buf(i); boatCount = i.count
+    }
+
+    /// Each visit: a stronger or fainter display, curtains in a different place, the boat turned a
+    /// little differently, and some nights a pink hem. The rare corona turns the tops deep red.
+    private var amtK: Float = 1, fringe: Float = 0, yawOff: Float = 0
+    func prepare(_ visit: Visit) {
+        plan = ActivityPlan(seed: visit.seed, options: [.recline, .nap, .hum])
+        guard visit.seed != 0 else { return }
+        t = 30 + visit.r(1) * 1200
+        auroraClock = visit.r(2) * 3000
+        amtK = 0.72 + 0.55 * visit.r(3)
+        fringe = visit.r(4) < 0.35 ? 0.5 + 0.5 * visit.r(5) : 0
+        yawOff = (visit.r(6) - 0.5) * 0.18
     }
 
     func step(dt: Float) {
@@ -173,7 +188,12 @@ final class AuroraStop: Stop {
             pitch = 0.035 + ease((l - 0.04) / 0.62) * 1.12
             amt = 1 - smooth(0.36, 0.78, l)
         }
-        amt *= 1 + 0.55 * surge
+        amt *= (1 + 0.55 * surge) * amtK
+        var red: Float = 0.12 * surge
+        if let p = shared.world.moment("aurora.corona", t: t, every: 3600, lasts: 70, chance: 0, salt: 53) {
+            let env = smooth(0, 0.2, p) * (1 - smooth(0.8, 1, p))
+            red = max(red, env); amt *= 1 + 0.9 * env
+        }
 
         let aspect = size.x / size.y
         let fovy: Float = aspect < 1.4 ? 0.92 : 0.78
@@ -186,7 +206,7 @@ final class AuroraStop: Stop {
         // ---- the boat drifts, bobs and rolls gently
         let drift = V3(0.10 * sinf(t * 0.011), 0.010 * sinf(t * 0.63) + 0.004 * sinf(t * 1.07), 0.06 * sinf(t * 0.0083))
         let bpos = boatHome + drift
-        let byaw = boatYaw + 0.06 * sinf(t * 0.017)
+        let byaw = boatYaw + yawOff + 0.06 * sinf(t * 0.017)
         let boatModel = translation(bpos) * rotY(byaw) * rotX(0.022 * sinf(t * 0.53) + 0.008 * sinf(t * 0.91)) * rotZ(0.012 * sinf(t * 0.41)) * scaling(V3(repeating: boatScale))
         func world(_ p: V3) -> V3 { let w = boatModel * V4(p, 1); return V3(w.x, w.y, w.z) }
         let lamp = world(AuroraStop.lampLocal)
@@ -209,7 +229,7 @@ final class AuroraStop: Stop {
         cam.p1 = V4(bpos.x, 0, bpos.z, lampI * k)
         cam.p2 = V4(lamp, meteor.x)
         cam.p3 = meteorPath
-        cam.sunCol = V4(min(8, kA / max(k, 1e-3)), 0, 0, 0)
+        cam.sunCol = V4(min(8, kA / max(k, 1e-3)), red, fringe, 0)
 
         // ---- lights
         let mist = V3(0.016, 0.030, 0.031) * (0.55 + 0.45 * min(amt, 1.2))
@@ -245,7 +265,7 @@ final class AuroraStop: Stop {
         var bu = AuroraBoatU(model: boatModel, info: V4(0, k, t, 0), lamp: V4(lamp, lampI),
                              amb: V4(amb, 0), rim: V4(rim, 0))
         drawBoat(e, cam: &cam, u: &bu)
-        shared.drawMascot(e, cam: &cam, pose: pose, rig: &rig)
+        shared.drawMascot(e, cam: &cam, pose: shared.activity(pose, plan: plan, t: t), rig: &rig)
 
         bu.info.x = 1
         drawBoat(e, cam: &cam, u: &bu)

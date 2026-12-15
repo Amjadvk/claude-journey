@@ -1,5 +1,6 @@
 // Aurora Lake: polar night, a still lake, pine shores, low mist, a green-teal aurora mirrored in the water.
-// Cam params: sunCol x aurora brightness relative to the rest (arriving)
+// Cam params: sunCol x aurora brightness relative to the rest (arriving), y red tops (strong storms / the
+//   rare corona), z pink lower fringe
 //             p0 x brightness, y aurora strength, z surge, w aurora clock
 //             p1 xyz boat centre (on the water), w lantern intensity
 //             p2 xyz lantern, w meteor progress (<0 none);  p3 meteor path (az0, el0, az1, el1)
@@ -26,7 +27,7 @@ constant aurora_Curtain aurora_CURTAINS[3] = {
   { -82.0, 14.0, 0.028, 0.022, 6.0, 0.08, 0.040, 2.0, 7.0, 30.0, 0.7, 0.5 },
   { -24.0, 5.0, 0.07, 0.025, 2.5, 0.19, 0.045, 4.0, 10.0, 10.0, 1.3, 0.28 } };
 
-inline float3 aurora_curtain(float2 u, float tanEl, float t, constant aurora_Curtain& c) {
+inline float3 aurora_curtain(float2 u, float tanEl, float t, constant aurora_Curtain& c, float2 pal) {
   if (u.y > -0.04) return float3(0.0);
   float r = c.Z / u.y;
   for (int i = 0; i < 5; i++) {
@@ -44,18 +45,21 @@ inline float3 aurora_curtain(float2 u, float tanEl, float t, constant aurora_Cur
   float2 nrm = normalize(float2(-dz, 1.0));
   float face = 1.0 / max(abs(dot(nrm, u)), 0.3);
   float rp = max(rel, 0.0);
-  float prof = sstep(-0.012, 0.03, rel) * (exp(-rp * 7.0) * 1.3 + exp(-rp * 1.7) * 0.35);
+  float prof = sstep(-0.012, 0.03, rel) * (exp(-rp * 7.0) * 1.3 + exp(-rp * 1.7) * 0.35 + pal.x * 0.55 * exp(-rp * 0.8));
   float3 col = mix(float3(0.07, 0.42, 0.30), float3(0.11, 0.15, 0.36), sstep(0.1, 0.9, rel));
+  // oxygen's deep red high up in strong displays, nitrogen's pink along the lower hem
+  col = mix(col, float3(0.62, 0.08, 0.13), pal.x * sstep(0.12, 0.9, rel));
+  col += float3(0.26, 0.05, 0.20) * pal.y * exp(-rp * 16.0);
   return col * (prof * face * aurora_rays(x + h * 0.06, t, c.rk) * c.gain);
 }
 
-inline float3 aurora_lights(float3 d, float t, float amt) {
+inline float3 aurora_lights(float3 d, float t, float amt, float2 pal) {
   if (d.y < 0.01 || amt <= 0.001) return float3(0.0);
   float lh = length(d.xz);
   float2 u = d.xz / max(lh, 1e-4);
   float tanEl = d.y / max(lh, 1e-4);
   float3 acc = float3(0.0);
-  for (int k = 0; k < 3; k++) acc += aurora_curtain(u, tanEl, t, aurora_CURTAINS[k]);
+  for (int k = 0; k < 3; k++) acc += aurora_curtain(u, tanEl, t, aurora_CURTAINS[k], pal);
   return acc * (amt * 0.15);
 }
 
@@ -135,7 +139,7 @@ inline float3 aurora_sky(float3 d, constant Cam& C, float px, float jitter, floa
   float3 col = mix(float3(0.010, 0.016, 0.026), float3(0.0048, 0.0062, 0.016), sstep(0.0, 0.55, e));
   col += float3(0.004, 0.012, 0.010) * exp(-e * 7.0) * amt;
   float3 stars = starField(d, 95.0, t, 0.22, 3.0, px) + starField(d, 210.0, t, 0.08, 1.0, px);
-  float3 au = aurora_lights(d, C.p0.w, amt) * C.sunCol.x;
+  float3 au = aurora_lights(d, C.p0.w, amt, C.sunCol.yz) * C.sunCol.x;
   col += stars * sstep(0.01, 0.12, e) * starK / (1.0 + dot(au, float3(40.0)));
   col += au;
   col += aurora_meteor(az, el, C, px);

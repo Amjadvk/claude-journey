@@ -1,249 +1,237 @@
-// Claude Journey — stop: a window seat on a night train. The mascot sits on the edge of a velvet seat,
-// a little lamp on the sill, a moonlit valley sliding past outside.
-// Arriving: the train is still in a tunnel (dark, lamps sweeping past) and bursts out into the valley.
-// Leaving: rain starts on the glass, the view outside blurs, and the camera drifts up to the wet window.
+// Clawper — stop: the night train, from its roof. The mascot sits near the edge of a carriage roof,
+// facing out over a moonlit valley as the train runs slow and steady through the night; the carriages ahead
+// glow with warm windows. (JOURNEY_TRAIN=cabin shows the original window seat inside instead.)
+// Arriving: the train is still in a tunnel (dark, lamps sweeping over the roof) and slides out into the valley.
+// Leaving: rain starts, the camera drifts out past the roof edge toward the valley, and the drops gather on
+// the glass between us and the view, ready for the Rainy Window.
+import Foundation
 import Metal
 import simd
 
-/// Layout of the compartment (metres, carriage frame). Mirrored in 50_train.metal.
-enum TrainGeo {
-    static let wallX: Float = -0.75          // window wall plane
-    static let endZ: Float = -1.12           // compartment end wall
-    static let winZ: Float = -0.25           // centre of the window beside the seat
-    static let cushionTop: Float = 0.485
-    static let cushionFront: Float = -0.495
-    static let lampPos = V3(-0.685, 0.80, -0.02)
-    static let lampCol = V3(1.0, 0.74, 0.50)
-    static let moonDir = simd_normalize(V3(-0.9, 0.11, 0.06))
+/// Layout of the roof scene (metres; same frame as the old compartment: floor y = 0, the window wall at
+/// x = -0.75, the train running toward +z). Mirrored in 51_train_roof.metal.
+enum RoofGeo {
+    static let carX: Float = 0.6            // carriage centre line
+    static let halfW: Float = 1.42          // half the carriage width
+    static let roofY: Float = 2.62          // the flat top of the roof
+    static let carLen: Float = 19.4         // one carriage
+    static let pitch: Float = 20.4          // carriage spacing (with the gangway)
+    static let speed: Float = 12            // m/s: an unhurried night train
+    static let moonDir = simd_normalize(V3(-0.50, 0.19, 0.85))
     static let moonCol = V3(0.30, 0.40, 0.66)
-    static let speed: Float = 24              // m/s
+    static let seat = V3(-0.42, roofY, 0.6)
 }
 
 final class TrainStop: Stop {
     let name = "The Train"
     let arrives = Channel.dark
     let leaves = Channel.glass
-    /// the camera sits beside the corridor wall: a second screen may only turn a little
-    let viewYawLimit: Float = 1.0
+    let viewYawLimit: Float = 0.6
     private let gpu: GPU
     private let shared: SharedObjects
-    private let roomPSO, wallPSO: MTLRenderPipelineState
-    private let roomVB, roomIB: MTLBuffer
-    private let roomCount: Int
+    private let carPSO, bgPSO: MTLRenderPipelineState
+    private let carVB, carIB: MTLBuffer
+    private let carCount: Int
     private var t: Float = 40
-
-    private struct Box { var c: V3; var h: V3; var r: Float; var n: Int; var mat: Float }
+    /// what the mascot gets up to this visit
+    private var plan = ActivityPlan()
+    /// where along the line the train is (picks the stretch of valley we see)
+    private var trackStart: Float = 0
 
     init(gpu: GPU, shared: SharedObjects, quality: Quality) throws {
         self.gpu = gpu
         self.shared = shared
-        roomPSO = try gpu.pso("train_room_vs", "train_room_fs")
-        wallPSO = try gpu.pso("train_wall_vs", "train_wall_fs")
+        carPSO = try gpu.pso("troof_car_vs", "troof_car_fs")
+        bgPSO = try gpu.pso("fsq_vs", "troof_bg_fs")
 
-        // materials: 0 seat cushion, 1 tufted backrest, 2 walnut, 3 carpet, 4 end wall, 5 lamp shade,
-        //            6 brass, 7 ceiling, 8 ceramic mug, 9 corridor wall
-        let ct = TrainGeo.cushionTop
-        let boxes: [Box] = [
-            Box(c: V3(-0.265, ct - 0.06, -0.735), h: V3(0.465, 0.06, 0.24), r: 0.05, n: 30, mat: 0),     // cushion
-            Box(c: V3(-0.265, 0.19, -0.77), h: V3(0.45, 0.19, 0.2), r: 0.02, n: 6, mat: 2),             // seat base
-            Box(c: V3(-0.265, 0.90, -1.02), h: V3(0.465, 0.42, 0.075), r: 0.06, n: 14, mat: 1),          // backrest
-            Box(c: V3(-0.265, 1.30, -0.985), h: V3(0.45, 0.065, 0.07), r: 0.055, n: 10, mat: 0),         // headroll
-            Box(c: V3(0.215, 0.37, -0.79), h: V3(0.028, 0.37, 0.25), r: 0.02, n: 6, mat: 2),             // aisle side panel
-            Box(c: V3(0.215, 0.755, -0.79), h: V3(0.05, 0.03, 0.23), r: 0.028, n: 8, mat: 0),            // armrest
-            Box(c: V3(0.10, 1.10, -1.135), h: V3(0.87, 1.11, 0.02), r: 0.01, n: 4, mat: 4),              // end wall
-            Box(c: V3(0.10, -0.01, 1.4), h: V3(0.87, 0.01, 2.6), r: 0.005, n: 4, mat: 3),                // floor
-            Box(c: V3(0.10, 2.22, 1.4), h: V3(0.87, 0.01, 2.6), r: 0.005, n: 4, mat: 7),                 // ceiling
-            Box(c: V3(0.98, 1.10, 1.4), h: V3(0.01, 1.11, 2.6), r: 0.005, n: 4, mat: 9),                 // corridor wall
-            Box(c: V3(-0.69, 0.6175, 0.2), h: V3(0.06, 0.0175, 1.33), r: 0.012, n: 6, mat: 2),           // window sill ledge
-            Box(c: V3(-0.685, 0.643, -0.02), h: V3(0.042, 0.008, 0.042), r: 0.007, n: 6, mat: 6),       // lamp base
-            Box(c: V3(-0.685, 0.70, -0.02), h: V3(0.007, 0.056, 0.007), r: 0.006, n: 4, mat: 6),        // lamp stem
-            Box(c: TrainGeo.lampPos, h: V3(0.072, 0.052, 0.072), r: 0.03, n: 10, mat: 5),               // lamp shade
-            Box(c: V3(-0.47, 1.90, 0.4), h: V3(0.011, 0.011, 1.52), r: 0.01, n: 4, mat: 6),              // luggage rack rails
-            Box(c: V3(-0.60, 1.90, 0.4), h: V3(0.011, 0.011, 1.52), r: 0.01, n: 4, mat: 6),
-            Box(c: V3(-0.61, 1.90, -0.95), h: V3(0.14, 0.008, 0.012), r: 0.006, n: 4, mat: 6),          // rack brackets
-            Box(c: V3(-0.61, 1.90, 0.65), h: V3(0.14, 0.008, 0.012), r: 0.006, n: 4, mat: 6),
-        ]
+        // the carriages: three behind ours, ours, six ahead; each a long rounded box with a few roof
+        // fittings. Material in pos.w (0 body, 1 roof fitting, 2 gangway bellows), carriage centre z in nrm.w
         var v: [MVert] = [], idx: [UInt32] = []
-        for b in boxes { SharedObjects.roundedBox(&v, &idx, half: b.h, r: b.r, n: b.n, part: b.mat, offset: b.c) }
-        roomVB = gpu.buf(v); roomIB = gpu.buf(idx); roomCount = idx.count
+        for k in -3...6 {
+            let zc = Float(k) * RoofGeo.pitch + 0.6
+            let body = RoofGeo.roofY / 2 - 0.25
+            var first = v.count
+            SharedObjects.roundedBox(&v, &idx, half: V3(RoofGeo.halfW, RoofGeo.roofY / 2 + 0.25, RoofGeo.carLen / 2),
+                                     r: 0.34, n: k == 0 ? 16 : 8, part: 0, offset: V3(RoofGeo.carX, body, zc))
+            // roof vents along the centre line
+            for j in 0..<4 {
+                SharedObjects.roundedBox(&v, &idx, half: V3(0.22, 0.07, 0.3), r: 0.05, n: 4, part: 1,
+                                         offset: V3(RoofGeo.carX + 0.35, RoofGeo.roofY + 0.05, zc - 6.5 + Float(j) * 4.3))
+            }
+            // the gangway bellows between this carriage and the next
+            SharedObjects.roundedBox(&v, &idx, half: V3(RoofGeo.halfW * 0.72, RoofGeo.roofY / 2 - 0.1, 0.62), r: 0.12, n: 4, part: 2,
+                                     offset: V3(RoofGeo.carX, RoofGeo.roofY / 2 - 0.05, zc + RoofGeo.pitch / 2))
+            while first < v.count { v[first].nrm.w = zc; first += 1 }
+        }
+        carVB = gpu.buf(v); carIB = gpu.buf(idx); carCount = idx.count
     }
 
     func step(dt: Float) { t += dt }
 
-    /// A rail joint: a short, damped knock (d = metres travelled since the joint).
-    private func knock(_ z: Float) -> Float {
-        let d = z.truncatingRemainder(dividingBy: 25)
-        return d < 5 ? expf(-d * 1.1) * sinf(d * 2.4) : 0
+    // ------------------------------------------------------------------ this visit
+    private var mist: Float = 0, glanceSeed: Float = 0
+    func prepare(_ visit: Visit) {
+        plan = ActivityPlan(seed: visit.seed, options: [.recline, .hum, .nap])
+        mist = 0
+        guard visit.seed != 0 else { return }
+        t = 40 + visit.r(1) * 1200
+        trackStart = visit.r(2) * 90_000
+        glanceSeed = visit.r(3) * 100
+        // after a wet day the valley lies under mist
+        mist = min(1, shared.world.season.mist * (0.5 + visit.r(4)) + 0.7 * visit.wet)
     }
 
-    /// 0…1: every so often the mascot turns from the window to glance at us for a few seconds.
+    /// The moon's phase today, 0 new … 0.5 full … 1 (from a known new moon and the synodic month).
+    private func moonPhase() -> Float {
+        let w = shared.world
+        guard let d = Calendar.current.date(from: DateComponents(year: w.year, month: w.month, day: w.dayOfMonth, hour: 21)) else { return 0.5 }
+        let ref = Date(timeIntervalSince1970: 947_182_440)          // 2000-01-06 18:14 UTC, a new moon
+        let days = d.timeIntervalSince(ref) / 86400
+        let f = (days / 29.530588).truncatingRemainder(dividingBy: 1)
+        return Float(f < 0 ? f + 1 : f)
+    }
+
+    /// 0…1: every so often the mascot looks back over its shoulder at us for a few seconds.
     private func glance(_ t: Float) -> Float {
-        let period: Float = 27
-        let k = (t / period).rounded(.down)
-        let start = 8 + hash2i(Int32(k), 21) * 10
-        let ph = t - k * period - start
-        return smooth(0, 1.1, ph) * (1 - smooth(3.6, 5.0, ph))
+        let period: Float = 41
+        let k = ((t + glanceSeed) / period).rounded(.down)
+        let start = 12 + hash2i(Int32(k), 23) * 16
+        let ph = t + glanceSeed - k * period - start
+        return smooth(0, 1.4, ph) * (1 - smooth(4.5, 6.2, ph))
     }
 
     func encode(_ e: MTLRenderCommandEncoder, size: V2, phase: Phase) {
-        var lampI: Float = 1, moonI: Float = 1, rain: Float = 0, blur: Float = 0, town: Float = 0, dolly: Float = 0, turn: Float = 0
-        var portal: Float = -1e5
+        var portal: Float = -1e5, rain: Float = 0, blur: Float = 0, town: Float = 0, out: Float = 0, dark: Float = 0
         switch phase {
         case .idle: break
         case .arriving(let a):
-            // the tunnel mouth sweeps past the window at train speed around a ≈ 0.55
-            portal = TrainGeo.winZ + (0.55 - a) * 900
-            lampI = mixf(0.12, 1, smooth(0.5, 0.78, a))
-            moonI = smooth(0.5, 0.78, a)
+            // the tunnel mouth slides back over us around a ≈ 0.55
+            portal = RoofGeo.seat.z + (0.55 - a) * 360
+            dark = 1 - smooth(0.45, 0.75, a)
         case .leaving(let l):
-            rain = smooth(0.02, 0.4, l)
-            blur = smooth(0.1, 0.55, l)
+            rain = smooth(0.02, 0.45, l)
+            blur = smooth(0.15, 0.6, l)
             town = smooth(0.1, 0.45, l)
-            dolly = ease(clamp01(l / 0.62))
-            // turn to face the window first, then move in, so the frame never lands on bare wall
-            turn = ease(clamp01(l / 0.5))
+            out = ease(clamp01(l / 0.62))
         }
-        let trainZ = TrainGeo.speed * t
         var idle = false
         if case .idle = phase { idle = true }
+        let trainZ = trackStart + RoofGeo.speed * t
 
-        // the hour: day, a cool dawn, or night (the evening look is the original moonlit one)
         let world = shared.world
         let day = world.day
         let dawn = world.morning ? world.dusk : 0
-        moonI *= (1 - day) * (1 - 0.7 * dawn)
-        lampI *= 1 - 0.35 * day
+        let ph = moonPhase()
+        let lit = 0.5 - 0.5 * cosf(2 * .pi * ph)                   // how much of the moon is lit
+        let moonI = (1 - day) * (1 - 0.7 * dawn) * (0.3 + 0.7 * lit) * (1 - 0.85 * dark)
+        let winI = (1 - 0.8 * day) * (1 - 0.2 * dawn)             // the carriages' warm windows
 
-        // ---- moments: a station platform streaks past; another train rushes by on the next track
-        var stationRel: Float = 1e5, passFront: Float = 1e5, passCover: Float = 0
+        // ---- moments: a little station sweeps past, another train passes, (once in a while) shooting stars
+        var stationRel: Float = 1e5, passFront: Float = 1e5, passCover: Float = 0, meteors: Float = -1
         if idle, let p = world.moment("train.station", t: t, every: 380, lasts: 10, chance: 0.55, salt: 31) {
-            stationRel = TrainGeo.winZ + (0.5 - p) * TrainGeo.speed * 10
+            stationRel = RoofGeo.seat.z + (0.5 - p) * RoofGeo.speed * 14
         }
         if idle, let p = world.moment("train.passing", t: t, every: 330, lasts: 8, chance: 0.5, salt: 32) {
-            passFront = TrainGeo.winZ + (0.35 - p) * 8 * 54
-            let u = TrainGeo.winZ - passFront
+            passFront = RoofGeo.seat.z + (0.35 - p) * 8 * 42
+            let u = RoofGeo.seat.z - passFront
             passCover = smooth(0, 4, u) * (1 - smooth(196, 200, u))
-            moonI *= 1 - 0.75 * passCover
         }
+        if idle, day < 0.5, let p = world.moment("train.meteors", t: t, every: 3600, lasts: 70, chance: 0, salt: 33) { meteors = p }
 
-        // tunnel lamps: every 30 m on the tunnel wall; the nearest one lights the compartment as it passes
-        let k = ((trainZ + TrainGeo.winZ) / 30).rounded()
-        let lampRel = k * 30 - trainZ
-        var passI: Float = lampRel < portal ? expf(-powf((lampRel - TrainGeo.winZ) / 2.2, 2)) : 0
-        var passRel = lampRel
-        if stationRel < 1e4 {
-            // the platform lamps sweep their light through the compartment as they pass
-            let rel0 = stationRel - TrainGeo.winZ
-            let k = (rel0 / 15).rounded()
-            let lr = TrainGeo.winZ + rel0 - k * 15
-            if abs(rel0 - k * 15) < 62 {
-                passI = max(passI, 0.45 * (1 - 0.85 * day) * expf(-powf((lr - TrainGeo.winZ) / 2.6, 2)))
-                passRel = lr
-            }
-        }
-        if passCover > 0 {
-            // warm flicker from the other train's windows
-            let flick: Float = 0.75 + 0.25 * sinf(t * 37)
-            passI = max(passI, 0.22 * passCover * flick * (1 - 0.7 * day))
-            passRel = TrainGeo.winZ
-        }
+        // the carriage rocks gently over the joints
+        let sway = V3(0.006 * sinf(t * 0.6) + 0.002 * sinf(t * 1.7), 0.003 * sinf(t * 2.3) * sinf(t * 0.37), 0)
 
-        // the carriage: rail joints under both bogies, and a slow sway
-        let bump = knock(trainZ) + knock(trainZ + 2.6) + 0.7 * (knock(trainZ + 17) + knock(trainZ + 19.6))
-        let bumpLag = knock(trainZ - 0.8) + knock(trainZ + 1.8) + 0.7 * (knock(trainZ + 16.2) + knock(trainZ + 18.8))
-        let sway = V3(0.004 * sinf(t * 0.7) + 0.0015 * sinf(t * 1.9), 0.0022 * bump, 0)
-
-        // camera: across from the mascot, on the opposite seat
+        // ---- camera: just off the valley side of the roof, behind the mascot, looking ahead along the
+        // straight line: the carriages in front recede to the same point the land streams out of
         let narrow = size.x / size.y < 1.4
-        // seated across and to the right, so the window and the valley outside fill more of the frame
-        // beside the mascot near the corridor wall, so Claude is seen almost side-on (~80°)
-        // against the window, and the view outside fills most of the frame
-        var eye0 = V3(0.94, 1.10, 0.12) + V3(0.012 * sinf(t * 0.05), 0.008 * sinf(t * 0.043), 0)
-        if narrow { eye0 += V3(-0.05, 0.04, 0.25) }
-        let look0 = V3(-0.70, 0.84, -0.48)
-        let dir0 = simd_normalize(look0 - eye0)
-        let eyeC = V3(-0.50, 1.06, 0.10)
-        let dirC = simd_normalize(V3(-1, -0.02, -0.12))
-        let eye = eye0 + (eyeC - eye0) * dolly + sway * (1 - 0.6 * dolly)
-        // aim at a point out beyond the glass, so the window stays in frame all the way in
-        let winC = V3(TrainGeo.wallX, 1.08, TrainGeo.winZ)
-        let lookT = look0 + (winC - look0) * turn
-        let toWin = simd_normalize(lookT - eye)
-        let dir = turn > 0 ? simd_normalize(toWin + (dirC - toWin) * smooth(0.55, 1, dolly)) : dir0
-        let fov0: Float = 0.88
-        let fovy = mixf(narrow ? fov0 + 0.08 : fov0, 0.56, dolly)
-
+        var eye0 = V3(-1.15, 3.22, -2.45) + V3(0.03 * sinf(t * 0.05), 0.015 * sinf(t * 0.043), 0.02 * sinf(t * 0.031))
+        if narrow { eye0 += V3(-0.1, 0.08, -0.6) }
+        var dir0 = simd_normalize(V3(-0.12, -0.035, 1.0))
+        if case .arriving(let a) = phase {
+            // look ahead along the line for the tunnel mouth, then turn out to the valley as we leave it
+            let k = ease(clamp01((a - 0.45) / 0.45))
+            dir0 = simd_normalize(simd_normalize(V3(-0.12, 0.0, 1)) * (1 - k) + dir0 * k)
+        }
+        // leaving: drift out past the roof edge and turn to face the valley (no roof left in view)
+        let eyeL = V3(-2.6, 3.25, 1.6)
+        let dirL = simd_normalize(V3(-1, 0.02, 0.18))
+        let eye = eye0 + (eyeL - eye0) * out + sway
+        let dir = simd_normalize(dir0 + (dirL - dir0) * ease(clamp01(out * 1.3)))
+        let fovy: Float = mixf(narrow ? 0.96 : 0.86, 0.7, out)
         var cam = Cam()
         cam.setup(eye: eye, target: eye + dir, fovy: fovy, size: size, time: t, near: 0.03, far: 4000)
 
-        // mascot: sitting on the cushion edge, legs dangling, looking out of the window
+        // ---- the mascot, sitting near the edge looking out; now and then it looks back at us
         let g = glance(t)
         var pose = Pose()
         pose.scale = 0.55
-        pose.pos = V3(-0.33, TrainGeo.cushionTop - 0.012 + 0.0035 * bumpLag, -0.44)
-        pose.yaw = mixf(-0.45 + 0.05 * sinf(t * 0.21), 0.18, g)
-        pose.roll = 0.012 * sinf(t * 0.7 + 0.5)
-        pose.pitch = -0.015 * bumpLag
+        pose.pos = RoofGeo.seat + V3(0, 0.002 + sway.y, 0)
+        let toCam = eye0 - pose.pos
+        let out0: Float = atan2f(-1, 0.75)                       // facing out over the valley, a little ahead
+        pose.yaw = mixf(out0 + 0.08 * sinf(t * 0.11), atan2f(toCam.x, toCam.z) - 0.35, g * 0.85)
+        pose.roll = 0.015 * sinf(t * 0.6 + 0.5)
+        pose.pitch = -0.02 + 0.01 * sinf(t * 0.9)
         pose.open = eyeOpen(t)
-        pose.look = V2(mixf(-0.7 + 0.2 * sinf(t * 0.31), 0.0, g), mixf(0.02 + 0.08 * sinf(t * 0.23), 0.12, g))
+        let stargaze = smooth(0.4, 0.9, sinf(t * 0.047 + 1.1))   // tilts its gaze up to the sky for a while
+        pose.look = V2(mixf(0.25 * sinf(t * 0.13), 0.0, g), mixf(0.08 + 0.55 * stargaze + 0.05 * sinf(t * 0.21), 0.1, g))
         for i in 0..<4 {
             let fi = Float(i)
-            pose.legPitch[i] = 0.98 + 0.2 * sinf(t * 1.25 + (i % 2 == 0 ? 0 : 2.6) + fi * 0.3)
-            pose.legSwing[i] = (fi < 1.5 ? -1 : 1) * (0.03 + 0.025 * sinf(t * 0.9 + fi))
+            pose.legPitch[i] = 0.6 + 0.12 * sinf(t * 0.8 + fi * 1.4)
+            pose.legSwing[i] = (fi < 1.5 ? -1 : 1) * 0.05
         }
 
-        let lampPos = TrainGeo.lampPos
-        cam.sunDir = V4(TrainGeo.moonDir, pose.yaw)
-        cam.sunCol = V4(TrainGeo.moonCol, 0)
-        cam.p0 = V4(lampPos, lampI)
-        cam.p1 = V4(trainZ.truncatingRemainder(dividingBy: 100_000), portal, rain, blur)
-        cam.p2 = V4(moonI, passI, passRel, town)
-        var x = [V4(day, dawn, world.night, 0), V4(stationRel, passFront, passCover, 0)]
-        cam.p3 = V4(pose.pos, pose.scale)
+        let tod = V4(day, dawn, world.night, 0)
+        cam.sunDir = V4(RoofGeo.moonDir, dark)
+        cam.sunCol = V4(RoofGeo.moonCol, 0)
+        cam.p0 = V4(0, 0, 0, winI)
+        cam.p1 = V4(trainZ.truncatingRemainder(dividingBy: 100_000), -1e5, rain, blur)
+        cam.p2 = V4(moonI, 0, 0, town)
+        cam.p3 = V4(pose.pos, meteors)
+        let sea = world.season
+        var x = [tod, V4(stationRel, passFront, passCover, 0),
+                 V4(sea.lush, sea.dry, max(mist, sea.mist * 0.5), ph < 0.001 ? 0.001 : ph), V4(1, portal, 0, 0)]
 
-        // lights on the mascot: lamp as key, moonlight (or a passing tunnel lamp) from the window as rim
-        let mc = pose.pos + V3(0, 0.2, 0)
-        let toLamp = lampPos - mc
-        let lampK = lampI * 0.30 / (simd_length_squared(toLamp) + 0.04)
-        let tunnelLamp = V3(TrainGeo.wallX - 1.7, 1.9, passRel)
-        var rimDir = TrainGeo.moonDir
-        var rimCol = TrainGeo.moonCol * moonI * 1.25
-        if passI > 0.01 {
-            let pd = simd_normalize(tunnelLamp - mc)
-            rimDir = simd_normalize(rimDir * moonI + pd * passI * 2)
-            rimCol += V3(1.0, 0.8, 0.58) * passI * 1.1
+        // ---- light on the mascot and the roof: the moon in front (rim), a cool sky fill from behind,
+        // tunnel lamps sweeping over in the tunnel, a soft daylight by day
+        var tunnelK: Float = 0
+        if portal > -1e4 {
+            let lampZ = ((trainZ + RoofGeo.seat.z) / 30).rounded() * 30 - trainZ
+            if lampZ < portal { tunnelK = expf(-powf((lampZ - RoofGeo.seat.z) / 3.0, 2)) }
         }
-        // daylight from the window: a soft overcast fill (cool at dawn)
-        let dayL = day + 0.35 * dawn
-        let dayCol = simd_mix(V3(0.16, 0.20, 0.30), V3(0.30, 0.31, 0.32), V3(repeating: dayL > 0 ? day / dayL : 0)) * dayL
-        rimDir = simd_normalize(rimDir * (moonI + 0.01) + simd_normalize(V3(-1, 0.25, 0.1)) * dayL * 2)
-        rimCol += dayCol * 0.9
-        var rig = LightRig(keyDir: V4(simd_normalize(toLamp), 0), keyCol: V4(TrainGeo.lampCol * lampK, 0),
-                           rimDir: V4(rimDir, 0), rimCol: V4(rimCol, 0),
-                           ambTop: V4(V3(0.030, 0.026, 0.024) * lampI + V3(0.018, 0.024, 0.042) * min(1, lampI * 1.3) + V3(0.004, 0.006, 0.012) * moonI, 0),
-                           ambBot: V4(V3(0.016, 0.010, 0.008) * lampI, 0), fog: V4(0, 0, 0, 0))
-        rig.ambTop += V4(dayCol * 0.12, 0)
-        rig.ambBot += V4(dayCol * 0.05, 0)
+        let skyFill = V3(0.05, 0.07, 0.12) * moonI + V3(0.30, 0.31, 0.33) * day + V3(0.12, 0.15, 0.22) * dawn
+        var rig = LightRig(keyDir: V4(simd_normalize(V3(0.55, 0.65, -0.55)), 0),
+                           keyCol: V4(skyFill * 1.4 + V3(1.0, 0.78, 0.55) * tunnelK * 0.9, 0),
+                           rimDir: V4(RoofGeo.moonDir, 0), rimCol: V4(RoofGeo.moonCol * moonI * 1.6 + V3(0.25, 0.26, 0.28) * day, 0),
+                           ambTop: V4(skyFill * 0.5 + V3(0.004, 0.005, 0.009), 0),
+                           ambBot: V4(V3(0.02, 0.016, 0.013) * winI * (1 - dark) + V3(0.03, 0.03, 0.03) * day, 0), fog: V4(0, 0, 0, 0))
+        rig.keyCol *= 1 - 0.8 * dark * (1 - tunnelK)
+        rig.ambTop *= 1 - 0.85 * dark
+        cam.p2.y = tunnelK
 
-        e.setRenderPipelineState(roomPSO)
-        e.setDepthStencilState(gpu.depthWrite)
-        e.setCullMode(.back)
-        e.setFrontFacing(.counterClockwise)
-        e.setVertexBuffer(roomVB, offset: 0, index: 0)
-        e.setVertexBytes(&cam, length: MemoryLayout<Cam>.stride, index: 1)
-        e.setFragmentBytes(&cam, length: MemoryLayout<Cam>.stride, index: 1)
-        e.setFragmentBytes(&x, length: MemoryLayout<V4>.stride * 2, index: 2)
-        e.drawIndexedPrimitives(type: .triangle, indexCount: roomCount, indexType: .uint32, indexBuffer: roomIB, indexBufferOffset: 0)
         e.setCullMode(.none)
-
-        shared.drawMascot(e, cam: &cam, pose: pose, rig: &rig)
-
-        e.setRenderPipelineState(wallPSO)
+        e.setRenderPipelineState(carPSO)
         e.setDepthStencilState(gpu.depthWrite)
+        e.setVertexBuffer(carVB, offset: 0, index: 0)
         e.setVertexBytes(&cam, length: MemoryLayout<Cam>.stride, index: 1)
         e.setFragmentBytes(&cam, length: MemoryLayout<Cam>.stride, index: 1)
-        e.setFragmentBytes(&x, length: MemoryLayout<V4>.stride * 2, index: 2)
-        e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
+        e.setFragmentBytes(&x, length: MemoryLayout<V4>.stride * 4, index: 2)
+        e.setFragmentBytes(&rig, length: MemoryLayout<LightRig>.stride, index: 3)
+        e.drawIndexedPrimitives(type: .triangle, indexCount: carCount, indexType: .uint32, indexBuffer: carIB, indexBufferOffset: 0)
+
+        if out < 0.98 { shared.drawMascot(e, cam: &cam, pose: shared.activity(pose, plan: plan, t: t), rig: &rig) }
+
+        // ---- the valley, the sky and the tunnel behind everything
+        e.setRenderPipelineState(bgPSO)
+        e.setDepthStencilState(gpu.depthRead)
+        e.setFragmentBytes(&cam, length: MemoryLayout<Cam>.stride, index: 1)
+        e.setFragmentBytes(&x, length: MemoryLayout<V4>.stride * 4, index: 2)
+        e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+
+        // ---- rain arriving as we leave
+        if rain > 0.01 {
+            var u = FallU(box: V4(eye + dir * 4, 5), vel: V4(V3(0, -8, -RoofGeo.speed * 0.6), 3),
+                          col: V4(V3(0.03, 0.035, 0.045) + V3(0.10, 0.10, 0.11) * day, rain * 0.8), extra: V4(t, 0.0022, 0, 9))
+            shared.drawFall(e, cam: &cam, u: &u, count: 3000)
+        }
     }
 }
-

@@ -99,6 +99,7 @@ final class LiveRenderer {
         do {
             let e = try Engine(device: dev, quality: .high)
             e.ambience = nil
+            e.followItinerary()      // the same place the desktop shows right now
             engine = e
             liveLog.notice("engine ready in \(Int((CACurrentMediaTime() - t0) * 1000)) ms at \(e.currentName, privacy: .public)")
         } catch {

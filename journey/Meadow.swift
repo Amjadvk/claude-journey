@@ -27,7 +27,7 @@ final class MeadowStop: Stop {
     let leaves = Channel.up
     private let gpu: GPU
     private let shared: SharedObjects
-    private let skyPSO, terrainPSO, grassPSO, grassOpaquePSO, foxPSO: MTLRenderPipelineState
+    private let skyPSO, terrainPSO, grassPSO, grassOpaquePSO, foxPSO, starPSO: MTLRenderPipelineState
     private let terrainVB, terrainIB, grassVB, fliesVB, dustVB: MTLBuffer
     private let terrainCount, fliesCount, dustCount: Int
     /// level-of-detail groups: blade mesh (vb, ib, index count) + instance range
@@ -37,6 +37,8 @@ final class MeadowStop: Stop {
     private let rockTop: Float
     private let seat: V3
     private var t: Float = 40
+    /// what the mascot gets up to this visit
+    private var plan = ActivityPlan()
     private var trainClock: Float = 0
 
     init(gpu: GPU, shared: SharedObjects, quality: Quality) throws {
@@ -47,6 +49,7 @@ final class MeadowStop: Stop {
         grassPSO = try gpu.pso("grass_vs", "grass_fs", alphaToCoverage: true)
         grassOpaquePSO = try gpu.pso("grass_vs", "grass_fs")
         foxPSO = try gpu.pso("meadow_fox_vs", "meadow_fox_fs", alphaToCoverage: true)
+        starPSO = try gpu.pso("meadow_star_vs", "meadow_star_fs", alphaToCoverage: true)
 
         // boulder: flattened on top so the mascot has somewhere to sit
         rock = buildRockMesh(gpu: gpu, subdiv: 5, seed: 3.7, rough: 0.5) { p in
@@ -93,6 +96,42 @@ final class MeadowStop: Stop {
 
     func step(dt: Float) { t += dt; trainClock += dt }
 
+    // ------------------------------------------------------------------ this visit
+    /// What this visit's meadow is like: the breeze, the camera's angle, the weather (a grey drizzly
+    /// day, a misty one, snow falling in a cold winter) and what is drifting down from the sky.
+    private struct Look {
+        var wind: Float = 0.55, gust: Float = 0.22, yaw: Float = 0
+        var overcast: Float = 0, rain: Float = 0, mist: Float = 0
+        var snow: Float = 0, petals: Float = 0, leaves: Float = 0
+    }
+    private var look = Look()
+    private struct MeadowS { var a = V4(); var b = V4(); var c = V4() }
+
+    func prepare(_ visit: Visit) {
+        plan = ActivityPlan(seed: visit.seed, options: [.recline, .nap, .hum, .curious])
+        var l = Look()
+        let s = shared.world.season
+        if visit.seed != 0 {
+            t = 40 + visit.r(1) * 1500
+            trainClock = visit.r(2) * 420
+            l.yaw = (visit.r(3) - 0.5) * 0.07
+            let breeze = visit.r(4)
+            l.wind = 0.35 + 0.6 * breeze
+            l.gust = 0.15 + 0.2 * breeze
+            l.mist = s.mist * (0.4 + 0.8 * visit.r(5))
+            l.petals = s.petals * (0.4 + 0.6 * visit.r(6))
+            l.leaves = s.leaves * (0.3 + 0.7 * visit.r(7))
+            if visit.r(8) < 0.18 { l.overcast = 0.25 + 0.2 * visit.r(9) }      // a few clouds over the sun
+        }
+        if visit.wet > 0 {
+            l.overcast = 0.55 + 0.4 * visit.wet
+            l.rain = smooth(0.45, 0.9, visit.wet)
+            l.mist = max(l.mist, 0.25 * visit.wet)
+        }
+        if visit.snowing { l.snow = 1; l.overcast = max(l.overcast, 0.6); l.rain = 0 }
+        look = l
+    }
+
     // ------------------------------------------------------------------ geometry
     static func buildTerrain() -> ([TVert], [UInt32]) {
         let cols = 240, rows = 150
@@ -102,7 +141,7 @@ final class MeadowStop: Stop {
             let z: Float = 4 - 190 * powf(s, 2.2)
             for i in 0..<cols {
                 let u = Float(i) / Float(cols - 1) * 2 - 1
-                let x = u * (8 + (4 - z) * 1.1)
+                let x = u * (10 + (4 - z) * 1.5)
                 let y = MeadowWorld.height(x, z)
                 let e: Float = 0.05
                 let nx = MeadowWorld.height(x - e, z) - MeadowWorld.height(x + e, z)
@@ -257,7 +296,7 @@ final class MeadowStop: Stop {
         }
 
         let eye = MeadowWorld.eye + V3(sinf(t * 0.07) * 0.05, sinf(t * 0.053) * 0.02, 0)
-        let yaw: Float = -0.12 + sinf(t * 0.031) * 0.012
+        let yaw: Float = -0.12 + look.yaw + sinf(t * 0.031) * 0.012
         let fwd = dirFrom(yaw: yaw, pitch: pitch)
         let target = eye + fwd * 10
         let fovy: Float = size.x / size.y < 1.4 ? 0.85 : 0.70
@@ -270,27 +309,29 @@ final class MeadowStop: Stop {
         let sd = simd_normalize(sunD + (MeadowStop.moonDir - sunD) * ck.night)
         cam.sunDir = V4(sd, night)
         let dayK = (1 - night) * (1 - night)
-        let keyLight = blend(ck, dusk: V3(2.5, 1.5, 0.85), dawn: V3(2.0, 1.45, 1.0), day: V3(1.25, 1.2, 1.08), night: V3(0.42, 0.52, 0.75))
-        cam.sunCol = V4(keyLight * dayK, 0)
+        let oc = look.overcast
+        let keyLight = blend(ck, dusk: V3(2.5, 1.5, 0.85), dawn: V3(2.0, 1.45, 1.0), day: V3(1.25, 1.2, 1.08), night: V3(0.42, 0.52, 0.75)) * (1 - 0.65 * oc)
+        cam.sunCol = V4(keyLight * dayK, oc)
 
         // rare moments
         let w = shared.world
         let birdsP: Float? = ck.night < 0.6 && moments > 0.5 ? w.moment("meadow.birds", t: t, every: 360, lasts: 40, chance: 0.5, salt: 12) : nil
         let foxP: Float? = moments > 0 ? w.moment("meadow.fox", t: t, every: 420, lasts: 24, chance: 0.5, salt: 11) : nil
         let fliesP: Float? = ck.day < 0.3 && moments > 0 ? w.moment("meadow.fireflies", t: t, every: 480, lasts: 36, chance: 0.55, salt: 13) : nil
+        let meteorsP: Float? = ck.day < 0.2 && moments > 0.5 ? w.moment("meadow.meteors", t: t, every: 3600, lasts: 70, chance: 0, salt: 14) : nil
 
-        cam.p0 = V4(MeadowWorld.wind.x, MeadowWorld.wind.y, 0.55, 0.22)
+        cam.p0 = V4(MeadowWorld.wind.x, MeadowWorld.wind.y, look.wind, look.gust)
         cam.p1 = V4(MeadowWorld.rockXZ.x, rockTop, MeadowWorld.rockXZ.y, 1.0)
         let trainCycle: Float = 420
         let tp = (trainClock.truncatingRemainder(dividingBy: trainCycle)) / 70
-        cam.p2 = V4(0.014, tp <= 1 ? tp : -1, birdsP ?? -1, ck.mist)
+        cam.p2 = V4(0.014 * (1 + 0.8 * oc), tp <= 1 ? tp : -1, meteorsP.map { 2 + $0 } ?? birdsP ?? -1, min(1, max(ck.mist, look.mist)))
         cam.p3 = V4(ck.day, ck.night, ck.dawn, ck.sunElev)
 
         let amb = blend(ck, dusk: V3(0.11, 0.095, 0.17), dawn: V3(0.11, 0.11, 0.17), day: V3(0.24, 0.26, 0.30), night: V3(0.03, 0.04, 0.078))
         let ambTop = V4(amb, 0) * (0.25 + 0.75 * (1 - night)) + V4(0.01, 0.015, 0.03, 0) * night
         let ambB = blend(ck, dusk: V3(0.035, 0.025, 0.015), dawn: V3(0.03, 0.025, 0.02), day: V3(0.07, 0.07, 0.05), night: V3(0.004, 0.005, 0.008))
         let key = blend(ck, dusk: V3(0.8, 0.62, 0.62), dawn: V3(0.78, 0.66, 0.66), day: V3(0.95, 0.92, 0.88), night: V3(0.30, 0.34, 0.5))
-        let rimC = blend(ck, dusk: V3(2.6, 1.15, 0.5), dawn: V3(2.0, 1.2, 0.75), day: V3(0.9, 0.85, 0.75), night: V3(0.55, 0.65, 0.95))
+        let rimC = blend(ck, dusk: V3(2.6, 1.15, 0.5), dawn: V3(2.0, 1.2, 0.75), day: V3(0.9, 0.85, 0.75), night: V3(0.55, 0.65, 0.95)) * (1 - 0.7 * oc)
         var rig = LightRig(keyDir: V4(simd_normalize(V3(-0.5, 0.5, 0.8)), 0), keyCol: V4(key, 0) * (0.35 + 0.65 * (1 - night)),
                            rimDir: V4(sd, 0), rimCol: V4(rimC, 0) * dayK,
                            ambTop: ambTop, ambBot: V4(ambB, 0) * (1 - night),
@@ -304,6 +345,10 @@ final class MeadowStop: Stop {
         e.setVertexBytes(&cam, length: MemoryLayout<Cam>.stride, index: 1)
         e.setFragmentBytes(&cam, length: MemoryLayout<Cam>.stride, index: 1)
         e.setFragmentBytes(&rig, length: MemoryLayout<LightRig>.stride, index: 3)
+        let sn = shared.world.season
+        var ms = MeadowS(a: V4(sn.lush, sn.dry, sn.snow, oc), b: V4(sn.blossom, sn.blossomCol.x, sn.blossomCol.y, sn.blossomCol.z),
+                         c: V4(sn.bare, sn.haze, 0, 0))
+        e.setFragmentBytes(&ms, length: MemoryLayout<MeadowS>.stride, index: 4)
         e.drawIndexedPrimitives(type: .triangle, indexCount: terrainCount, indexType: .uint32, indexBuffer: terrainIB, indexBufferOffset: 0)
 
         let settle = fliesP.map { smooth(0.22, 0.32, $0) * (1 - smooth(0.76, 0.84, $0)) } ?? 0
@@ -311,7 +356,7 @@ final class MeadowStop: Stop {
         pose.fade = fade
         var ru = RockU(model: rockModel, contact: V4(seat.x, seat.y, seat.z, rise > 0.3 ? 0 : 0.42), params: V4(1, 1, 1.0, 1.3))
         shared.drawRock(e, mesh: rock, cam: &cam, u: &ru, rig: &rig)
-        if fade > 0.01 { shared.drawMascot(e, cam: &cam, pose: pose, rig: &rig) }
+        if fade > 0.01 { shared.drawMascot(e, cam: &cam, pose: shared.activity(pose, plan: plan, t: t), rig: &rig) }
 
         let skip = ProcessInfo.processInfo.environment["JOURNEY_SKIP"] ?? ""
         // ---- grass (alpha to coverage)
@@ -322,6 +367,7 @@ final class MeadowStop: Stop {
         e.setVertexBytes(&cam, length: MemoryLayout<Cam>.stride, index: 1)
         e.setFragmentBytes(&cam, length: MemoryLayout<Cam>.stride, index: 1)
         e.setFragmentBytes(&rig, length: MemoryLayout<LightRig>.stride, index: 3)
+        e.setFragmentBytes(&ms, length: MemoryLayout<MeadowS>.stride, index: 4)
         for l in lods where l.count > 0 {
             e.setRenderPipelineState(l.soft ? grassPSO : grassOpaquePSO)
             e.setVertexBuffer(l.vb, offset: 0, index: 0)
@@ -333,6 +379,9 @@ final class MeadowStop: Stop {
 
         // ---- a fox trotting through the far grass, now and then
         if let fp = foxP { drawFox(e, p: fp, fade: moments, fwd: fwd, cam: &cam, rig: &rig) }
+
+        // ---- the Christmas season in Kerala: a paper star lantern glowing on a bamboo pole
+        if sn.lanterns > 0.01 { drawStar(e, ck: ck, fwd: fwd, cam: &cam, rig: &rig) }
 
         // ---- sky behind everything
         if !skip.contains("sky") {
@@ -351,6 +400,53 @@ final class MeadowStop: Stop {
         pc.sunDir.w = 1 - dustLevel * (1 - night)
         if dustLevel * (1 - night) > 0.01 { shared.drawPoints(e, buffer: dustVB, count: dustCount, cam: &pc) }
         if let fp = fliesP { drawVisitingFireflies(e, p: fp, fade: moments, cam: &cam) }
+
+        // ---- weather drifting past: drizzle, snow, blossom petals, autumn leaves
+        let haze = meadowHaze(ck, night)
+        let lightC = keyLight * dayK * 0.18 + amb * 1.3
+        let windV = V3(MeadowWorld.wind.x, 0, MeadowWorld.wind.y) * (0.4 + look.wind)
+        let box = V4(eye + fwd * 4.5, 5)
+        if look.rain > 0.01 {
+            var u = FallU(box: V4(eye + fwd * 4, 5), vel: V4(windV * 1.5 + V3(0, -7.5, 0), 3),
+                          col: V4(haze * 0.55 + V3(0.008, 0.009, 0.011), look.rain), extra: V4(t, 0.0022, 0, 9))
+            shared.drawFall(e, cam: &cam, u: &u, count: 3500)
+        }
+        if look.snow > 0.01 {
+            var u = FallU(box: box, vel: V4(windV * 0.5 + V3(0, -0.7, 0), 0),
+                          col: V4(lightC * 1.6 + V3(0.02, 0.02, 0.025), look.snow), extra: V4(t, 0.012, 0.25, 9))
+            shared.drawFall(e, cam: &cam, u: &u, count: 3000)
+        }
+        if look.petals > 0.01 {
+            let pc = sn.blossomCol * 0.6
+            var u = FallU(box: box, vel: V4(windV * 0.9 + V3(0, -0.45, 0), 1),
+                          col: V4(pc * lightC * 2.2, look.petals * 0.6), extra: V4(t, 0.014, 0.35, 9))
+            shared.drawFall(e, cam: &cam, u: &u, count: 500)
+        }
+        if look.leaves > 0.01 {
+            var u = FallU(box: box, vel: V4(windV * 1.1 + V3(0, -0.6, 0), 2),
+                          col: V4(V3(0.42, 0.16, 0.04) * lightC * 2.6, look.leaves * 0.9), extra: V4(t, 0.035, 0.5, 9))
+            shared.drawFall(e, cam: &cam, u: &u, count: 420)
+        }
+    }
+
+    private struct StarU { var base: V4; var right: V4; var info: V4 }
+    /// The paper star stands to the left in the middle distance, glowing more as the light goes.
+    private func drawStar(_ e: MTLRenderCommandEncoder, ck: Clock, fwd: V3, cam: inout Cam, rig: inout LightRig) {
+        let xz = V2(-3.3, -8.6)
+        let gy = MeadowWorld.height(xz.x, xz.y)
+        var r = simd_normalize(simd_cross(V3(fwd.x, 0, fwd.z), V3(0, 1, 0)))
+        if !r.x.isFinite { r = V3(1, 0, 0) }
+        let glow = 0.18 + 1.1 * (ck.night + 0.6 * ck.dusk)
+        var u = StarU(base: V4(xz.x, gy - 0.05, xz.y, 0), right: V4(r, 0), info: V4(glow, 1.3, 1, 0))
+        e.setRenderPipelineState(starPSO)
+        e.setDepthStencilState(gpu.depthWrite)
+        e.setCullMode(.none)
+        e.setVertexBytes(&cam, length: MemoryLayout<Cam>.stride, index: 1)
+        e.setVertexBytes(&u, length: MemoryLayout<StarU>.stride, index: 2)
+        e.setFragmentBytes(&cam, length: MemoryLayout<Cam>.stride, index: 1)
+        e.setFragmentBytes(&u, length: MemoryLayout<StarU>.stride, index: 2)
+        e.setFragmentBytes(&rig, length: MemoryLayout<LightRig>.stride, index: 3)
+        e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
     }
 
     private func meadowHaze(_ ck: Clock, _ night: Float) -> V3 {

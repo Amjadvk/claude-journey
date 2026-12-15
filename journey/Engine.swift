@@ -108,11 +108,19 @@ protocol Stop: AnyObject {
     var alwaysNight: Bool { get }
     func step(dt: Float)
     func encode(_ e: MTLRenderCommandEncoder, size: V2, phase: Phase)
+    /// Chooses this visit's look (camera, weather, what the mascot is doing). Called as the trip here
+    /// starts, before the place comes into view.
+    func prepare(_ visit: Visit)
 }
 extension Stop {
     var viewYawLimit: Float { 1.2 }
     var alwaysNight: Bool { false }
+    func prepare(_ visit: Visit) {}
 }
+
+/// One stretch of the day's itinerary: arrive at `place` at `start`, set off for the next place at `end`
+/// (wall-clock seconds since local midnight; the trip then takes `travel` seconds).
+struct Leg { let place: Int; let start: Double; let end: Double }
 
 final class Journey {
     let count: Int
@@ -122,6 +130,7 @@ final class Journey {
     /// set by the engine each frame: daylight weight (night-only places can't blend into day)
     var daylight: Float = 0
     var index = 0
+    /// the usual time at one place (the Journey Pace menu); each leg of the day varies around it
     var stay: Double = 15 * 60
     var travel: Double = 75
     private(set) var travelP: Double?
@@ -132,8 +141,21 @@ final class Journey {
     private var previous: Int?
     private var clock: Double = 0
     var arriveHandlers: [(Int) -> Void] = []
-    /// snapshots: always take the first matching route
+    /// called as a trip starts (and at launch) with the destination and its leg of the day (-1 if off
+    /// the itinerary), so the place can choose this visit's look before it comes into view
+    var willVisit: ((Int, Int) -> Void)?
+    /// snapshots: always take the first matching route, no itinerary
     var deterministic = false
+
+    // ---- the day's itinerary ----------------------------------------------------------------------
+    /// When on, where the journey is follows the wall clock: every Mac with the same date (and pace)
+    /// is at the same place at the same minute, so colleagues share the same moments.
+    var scheduled = false
+    private(set) var legs: [Leg] = []
+    /// seconds since local midnight, fed by the engine each frame
+    var wall: Double = 0
+    /// after a jump from the menu the itinerary waits until this time before taking over again
+    private var overrideUntil: Double = -1
 
     init(arrives: [Channel], leaves: [Channel], nightOnly: [Bool]? = nil) {
         count = arrives.count; self.arrives = arrives; self.leaves = leaves
@@ -145,6 +167,92 @@ final class Journey {
     var next: Int { target ?? routes(from: index).first ?? (index + 1) % count }
     var duration: Double { fading ? min(travel, 9) : travel }
 
+    /// Builds the day's itinerary from the day's random numbers (`r(key)` → 0…1). Routes stay seamless;
+    /// at each fork the choice leans on the hour (the polar-night lake after dark, the clouds by day), and
+    /// each stay is anywhere from about half to almost double the usual pace. Passing places (space, the
+    /// deep) are on every loop, so their stays run a little shorter.
+    func buildItinerary(r: (Int) -> Float) {
+        var out: [Leg] = []
+        let night: (Double) -> Bool = { w in let h = w / 3600; return h < 6.0 || h > 19.0 }
+        // every day starts at the polar lake at midnight, and the route steers back there before the next
+        // midnight, so the route never cuts when the date changes
+        let home = count > 5 ? 5 : 0
+        var place = home
+        // hops from each place to home (breadth-first over the seamless routes)
+        var hops = [Int](repeating: 99, count: count)
+        hops[home] = 0
+        var changed = true
+        while changed {
+            changed = false
+            for p in 0..<count where hops[p] == 99 {
+                if let best = routes(from: p).map({ hops[$0] }).min(), best < 99 { hops[p] = best + 1; changed = true }
+            }
+        }
+        var t: Double = 0
+        var k = 10
+        while t < 86400 + stay * 2 && out.count < 5000 {
+            var factor = Double(0.55 + 1.3 * r(k)); k += 1
+            if place == 1 || place == 2 { factor *= 0.75 }
+            var len = max(120, min(stay * 1.9, stay * factor))
+            // heading home for midnight: allow for every remaining stay being a long one, and keep them short
+            let homeward = t + Double(hops[place] + 1) * (stay * 1.9 + travel) > 86400
+            if homeward && place != home { len = min(len, max(120, stay)) }
+            // at the lake, leaving only makes sense if a whole loop back fits before midnight
+            if t > 0 && place == home && (homeward || t + len + 4 * (stay + travel) > 86400) {
+                // back at the lake for the night: stay through midnight, where tomorrow's route takes over
+                out.append(Leg(place: place, start: t, end: max(t + len, 86400 + 600)))
+                break
+            }
+            out.append(Leg(place: place, start: t, end: t + len))
+            t += len + travel
+            var opts = routes(from: place)
+            // never wander somewhere that could not make it back to the lake by midnight
+            if let h = opts.map({ hops[$0] }).min() {
+                opts = opts.filter { hops[$0] == h || (!homeward && t + Double(hops[$0] + 1) * (stay * 1.9 + travel) <= 86400) }
+            }
+            if opts.isEmpty { place = (place + 1) % count; continue }
+            let nightNow = night(t)
+            let weights: [Float] = opts.map { o in
+                var w: Float = 1
+                if nightOnly[o] { w = nightNow ? 1.6 : 0.2 }               // the polar lake: evenings and nights
+                if o == 6 { w = nightNow ? 0.6 : 1.8 }                      // above the clouds: mostly by day
+                if o == 1 && place == 0 { w = nightNow ? 1.6 : 0.8 }        // straight up into space at night
+                if let prev = out.dropLast().last, prev.place == o { w *= 0.5 }
+                return w
+            }
+            var pick = r(k) * weights.reduce(0, +); k += 1
+            place = opts.last!
+            for (o, w) in zip(opts, weights) { if pick < w { place = o; break }; pick -= w }
+        }
+        legs = out
+    }
+
+    /// the leg of the itinerary in effect at wall time w (its travel window included)
+    func legIndex(at w: Double) -> Int? {
+        guard !legs.isEmpty else { return nil }
+        var lo = 0, hi = legs.count - 1
+        if w < legs[0].start { return 0 }
+        while lo < hi {
+            let mid = (lo + hi + 1) / 2
+            if legs[mid].start <= w { lo = mid } else { hi = mid - 1 }
+        }
+        return lo
+    }
+    /// where the itinerary wants the journey at wall time w: the leg's place, or (during the travel
+    /// window at its end) the next leg's place
+    private func scheduledPlace(at w: Double) -> (place: Int, leg: Int)? {
+        guard let i = legIndex(at: w) else { return nil }
+        if w >= legs[i].end, i + 1 < legs.count { return (legs[i + 1].place, i + 1) }
+        return (legs[i].place, i)
+    }
+    /// the next time the itinerary changes its mind (the end of the current leg)
+    private func nextChange(after w: Double) -> Double {
+        guard let i = legIndex(at: w) else { return w + stay }
+        return w < legs[i].end ? legs[i].end : (i + 1 < legs.count ? legs[i + 1].end : w + stay)
+    }
+    /// the current place and when it is next due to move on, for the menu
+    var nextDeparture: Double? { scheduled && overrideUntil < wall ? legIndex(at: wall).map { legs[$0].end } : nil }
+
     private func pickNext() -> Int {
         let r = routes(from: index)
         if r.isEmpty { return (index + 1) % count }
@@ -152,10 +260,11 @@ final class Journey {
         let fresh = r.filter { $0 != previous }
         return (fresh.isEmpty ? r : fresh).randomElement()!
     }
-    private func begin(to t: Int) {
+    private func begin(to t: Int, leg: Int = -1) {
         target = t
         fading = leaves[index] != arrives[t] || (nightOnly[index] != nightOnly[t] && daylight > 0.3)
         travelP = 0; clock = 0
+        willVisit?(t, leg)
     }
 
     func advance(_ dt: Double) {
@@ -167,20 +276,37 @@ final class Journey {
                 target = nil; fading = false; travelP = nil; clock = 0
                 arriveHandlers.forEach { $0(index) }
             } else { travelP = p }
+        } else if scheduled && !deterministic {
+            if wall < overrideUntil { return }
+            if let want = scheduledPlace(at: wall), want.place != index { begin(to: want.place, leg: want.leg) }
         } else if clock >= stay {
             begin(to: pickNext())
         }
     }
-    func travelNow() { if travelP == nil { begin(to: pickNext()) } }
+    /// Jump straight to where the itinerary says (launch, waking from sleep).
+    func syncToSchedule() {
+        guard scheduled, !deterministic, let want = scheduledPlace(at: wall) else { return }
+        overrideUntil = -1
+        index = want.place; target = nil; travelP = nil; fading = false; clock = 0
+        willVisit?(index, want.leg)
+    }
+    func travelNow() {
+        if travelP == nil {
+            if scheduled { overrideUntil = nextChange(after: wall) }
+            begin(to: pickNext())
+        }
+    }
     /// travel to a chosen place (seamless if the route allows, otherwise through black)
     func go(to i: Int) {
         guard i >= 0 && i < count else { return }
+        if scheduled { overrideUntil = nextChange(after: wall) }
         if travelP != nil { index = target ?? index; target = nil; travelP = nil }
         if i != index { begin(to: i) }
     }
     /// test hook: freeze the journey at a given travel progress, optionally toward a given place
     func force(index: Int, travel p: Double?, to: Int? = nil) {
         self.index = index % count
+        willVisit?(self.index, -1)
         if let p {
             begin(to: to ?? pickNext())
             travelP = p; clock = p * duration
@@ -222,19 +348,13 @@ final class Engine {
         gpu = try GPU(device: device)
         self.quality = quality
         shared = try SharedObjects(gpu: gpu, world: world)
-        let space: Stop
-        // Deep Space is the ring-plane look; JOURNEY_SPACE=a|b picks the other candidates, =classic the old scene.
-        let spaceLook = ProcessInfo.processInfo.environment["JOURNEY_SPACE"] ?? "c"
-        if spaceLook == "classic" {
-            space = try SpaceStop(gpu: gpu, shared: shared, quality: quality)
-        } else {
-            let v = spaceLook.first.flatMap { "abc".contains($0) ? $0 : nil } ?? "c"
-            space = try SpaceAltStop(gpu: gpu, shared: shared, quality: quality, variant: v)
-        }
+        let space = try Engine.makeSpace(gpu: gpu, shared: shared, quality: quality, look: Engine.spaceLook(world))
         stops = [try MeadowStop(gpu: gpu, shared: shared, quality: quality),
                  space,
                  try DeepStop(gpu: gpu, shared: shared, quality: quality),
-                 try TrainStop(gpu: gpu, shared: shared, quality: quality),
+                 ProcessInfo.processInfo.environment["JOURNEY_TRAIN"] == "cabin"
+                    ? try TrainCabinStop(gpu: gpu, shared: shared, quality: quality)
+                    : try TrainStop(gpu: gpu, shared: shared, quality: quality),
                  try RainStop(gpu: gpu, shared: shared, quality: quality),
                  try AuroraStop(gpu: gpu, shared: shared, quality: quality),
                  try CloudsStop(gpu: gpu, shared: shared, quality: quality)]
@@ -247,6 +367,115 @@ final class Engine {
         blurPSO = try gpu.pso("fsq_vs", "blur_fs", samples: 1, depth: false)
         compositePSO = try gpu.pso("fsq_vs", "composite_fs", format: .bgra8Unorm_srgb, samples: 1, depth: false)
         journey.arriveHandlers.append { [weak self] i in self?.showCaption(i) }
+        journey.willVisit = { [weak self] i, leg in self?.prepareVisit(i, leg: leg) }
+        world.dayChanged.append { [weak self] in self?.rebuildItinerary(); self?.refreshSpace() }
+        spaceBuilt = Engine.spaceLook(world)
+        journey.arriveHandlers.append { [weak self] i in if self?.spacePending == true && i != 1 { self?.refreshSpace() } }
+        journey.wall = world.wallClock
+        rebuildItinerary()
+    }
+
+    // ---- Deep Space changes its look from day to day ----------------------------------------------
+    /// Today's Deep Space: the ring plane most days, otherwise the planetrise or the nebula.
+    /// JOURNEY_SPACE=a|b|c pins one, =classic the original scene.
+    static func spaceLook(_ w: World) -> String {
+        if let s = ProcessInfo.processInfo.environment["JOURNEY_SPACE"] { return s }
+        let r = w.dayRandom(300)
+        return r < 0.45 ? "c" : (r < 0.75 ? "a" : "b")
+    }
+    static func makeSpace(gpu: GPU, shared: SharedObjects, quality: Quality, look: String) throws -> Stop {
+        if look == "classic" { return try SpaceStop(gpu: gpu, shared: shared, quality: quality) }
+        let v = look.first.flatMap { "abc".contains($0) ? $0 : nil } ?? "c"
+        return try SpaceAltStop(gpu: gpu, shared: shared, quality: quality, variant: v)
+    }
+    private var spaceBuilt = ""
+    private var spacePending = false
+    /// Rebuilds Deep Space for a new day's look, but only while it is out of view (it bakes its sky).
+    private func refreshSpace() {
+        let want = Engine.spaceLook(world)
+        guard want != spaceBuilt else { spacePending = false; return }
+        if journey.index == 1 || (journey.travelP != nil && journey.next == 1) { spacePending = true; return }
+        if let s = try? Engine.makeSpace(gpu: gpu, shared: shared, quality: quality, look: want) {
+            stops[1] = s; spaceBuilt = want; spacePending = false
+        }
+    }
+
+    // ---- the day: itinerary, each visit's look, and the event of the day -------------------------
+    /// JOURNEY_VISIT=<n> pins every visit's seed (snapshots)
+    private let forcedVisit = ProcessInfo.processInfo.environment["JOURNEY_VISIT"].flatMap(UInt64.init)
+
+    /// Follow the day's wall-clock itinerary (the app and the lock screen; not snapshots).
+    func followItinerary() {
+        journey.scheduled = true
+        rebuildItinerary()
+        journey.syncToSchedule()
+    }
+
+    func rebuildItinerary() {
+        journey.buildItinerary(r: world.dayRandom)
+        pickFeatured()
+    }
+
+    func visit(for i: Int, leg: Int) -> Visit {
+        var v = Visit()
+        v.leg = leg
+        if let f = forcedVisit {
+            v.seed = f &* 0x9E37_79B9_7F4A_7C15 &+ UInt64(i)
+        } else if journey.deterministic {
+            v.seed = UInt64(i) &* 0x9E37_79B9_7F4A_7C15
+        } else {
+            let k = leg >= 0 ? UInt64(leg) : UInt64(world.wallClock / 60) &* 31 &+ 7777
+            v.seed = (world.daySeed ^ (k &* 0xD6E8_FEB8_6659_FD93)) &+ UInt64(i) &* 0x9E37_79B9_7F4A_7C15
+        }
+        let s = world.season
+        if v.r(901) < s.rain { v.wet = 0.35 + 0.65 * v.r(902) }
+        v.snowing = s.snow > 0.15 && v.r(903) < s.snowfall
+        if let w = ProcessInfo.processInfo.environment["JOURNEY_WET"].flatMap(Float.init) { v.wet = w }
+        if ProcessInfo.processInfo.environment["JOURNEY_SNOWING"] != nil { v.snowing = true }
+        return v
+    }
+    private func prepareVisit(_ i: Int, leg: Int) {
+        guard i >= 0 && i < stops.count else { return }
+        stops[i].prepare(visit(for: i, leg: leg))
+    }
+
+    /// One special moment a day at a set time, the same on every Mac: the rarest moment that suits the
+    /// place and the light on a leg between late morning and evening.
+    private func pickFeatured() {
+        world.featured = nil
+        guard journey.scheduled else { return }
+        let legs = journey.legs
+        func isNight(_ leg: Leg) -> Bool {
+            let h = (leg.start + leg.end) / 7200
+            return (leg.place < stops.count && stops[leg.place].alwaysNight) || h < 6.2 || h > 18.9
+        }
+        func fits(_ leg: Leg) -> [Moments.Info] {
+            let night = isNight(leg)
+            return Moments.all.filter { $0.place == leg.place && ($0.night == nil || $0.night == night) }
+        }
+        var chosen: (Leg, Moments.Info)?
+        // some evenings (about two in five) the special moment is a legendary one: a meteor shower, a red aurora
+        if world.dayRandom(503) < 0.4 {
+            let evening = legs.filter { $0.start > 19 * 3600 && $0.start < 23.5 * 3600 && $0.end - $0.start > 300 }
+            let pairs = evening.flatMap { leg in fits(leg).filter { $0.rarity == .legendary }.map { (leg, $0) } }
+            if !pairs.isEmpty { chosen = pairs[min(pairs.count - 1, Int(world.dayRandom(504) * Float(pairs.count)))] }
+        }
+        if chosen == nil {
+            let cands = legs.filter { $0.start > 11 * 3600 && $0.start < 21 * 3600 && $0.end - $0.start > 300 }
+            guard !cands.isEmpty else { return }
+            let leg = cands[min(cands.count - 1, Int(world.dayRandom(500) * Float(cands.count)))]
+            let f = fits(leg).filter { $0.rarity != .legendary }
+            guard let best = f.map(\.rarity).max() else { return }
+            let top = f.filter { $0.rarity == best }
+            chosen = (leg, top[min(top.count - 1, Int(world.dayRandom(501) * Float(top.count)))])
+        }
+        guard let (leg, m) = chosen else { return }
+        // it comes back a couple of times during the visit, so a glance away doesn't miss it
+        let gap: Double = 240
+        let room = max(0, leg.end - leg.start - 120)
+        let times = max(1, min(3, Int((room - m.lasts) / gap) + 1))
+        let spare = max(0, room - Double(times - 1) * gap - m.lasts)
+        world.featured = (m.key, leg.start + 60 + Double(world.dayRandom(502)) * spare, m.lasts, gap, times)
     }
 
     var currentName: String { stops[journey.index].name }
@@ -263,6 +492,7 @@ final class Engine {
     func resume() { lastNow = 0 }
 
     func step(_ dt: Double) {
+        journey.wall = world.wallClock
         if !frozen { journey.advance(dt) }
         let f = Float(dt)
         time += f
@@ -481,6 +711,7 @@ func renderSnapshot(stop: Int, travel: Double?, seconds: Float, width: Int, heig
     do { engine = try Engine(device: dev, quality: quality) } catch { print("engine error:", error); return false }
     engine.frozen = true
     engine.journey.deterministic = true
+    engine.world.quietMoments = true
     engine.journey.daylight = engine.world.day
     engine.journey.force(index: stop, travel: travel, to: to)
     if caption { engine.showCaption(stop) }

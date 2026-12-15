@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.3.0
+
+- Every day is a new journey: the route, the order of places and how long the mascot stays change daily. Everyone on the same day and time zone sees the same route, so colleagues share the trip.
+- Each visit looks a little different: the time of night, the light, the camera angle, rain heaviness, aurora colours, how clear the sea is, the mix of drifting chunks in Deep Space.
+- Seasons follow where you are. In Kerala and other tropical places that means monsoon rain and mist, a cool season with a paper star lantern for Christmas, and golden kanikonna flowers around Vishu, with no autumn leaves or snow. Temperate places get snow, autumn leaves and spring blossom. You can pick a different climate from the menu (Seasons).
+- The train ride is now on the roof of a night train: the mascot sits on top, watching the stars, the moon (in its real phase) and the lit windows of the carriages ahead.
+- The mascot has more life: it naps, hums to itself, leans back to watch the sky and looks around. It yawns late at night, stretches on Monday mornings and is extra happy when you come back from lunch.
+- Rare moments: sightings are now common, uncommon, rare or legendary. One special moment a day (a meteor shower, a red aurora…) is shown in the menu with its time and place. The Sightings menu keeps track of what you have found.
+
 ## 3.2.0
 
 - Deep Space has a new look: the mascot now floats just above a giant planet's rings, with icy chunks drifting past and the banded planet filling the sky.

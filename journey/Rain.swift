@@ -35,6 +35,8 @@ final class RainStop: Stop {
     private let cityBlur, citySharp: MTLTexture
     private let dayBlur, daySharp, lateBlur, lateSharp: MTLTexture   // daytime and small-hours versions of the city
     private var t: Float = 40
+    /// what the mascot gets up to this visit
+    private var plan = ActivityPlan()
 
     // layout in metres: the sill top is y = 0, the glass is the plane z = 0, the room is +z
     private let seat = V3(-0.40, 0.058, 0.215)
@@ -178,6 +180,17 @@ final class RainStop: Stop {
     // ------------------------------------------------------------------ per frame
     func step(dt: Float) { t += dt }
 
+    /// Each visit: a soft drizzle some days, a downpour others (heavier in the monsoon), and a different
+    /// moment in the mascot's glances.
+    private var pour: Float = 1
+    func prepare(_ visit: Visit) {
+        plan = ActivityPlan(seed: visit.seed, options: [.nap, .hum, .curious])
+        guard visit.seed != 0 else { return }
+        t = 40 + visit.r(1) * 1200
+        let wetSeason = shared.world.season.rain
+        pour = 0.55 + 0.45 * visit.r(2) + 0.25 * wetSeason
+    }
+
     /// The cat's walk across two low roofs across the street (in view azimuth/elevation, radians):
     /// in from the tall block on the left, sits a while looking around, hops the alley gap, walks off.
     /// Returns (azimuth, feet elevation, sitting 0…1, head turned toward us 0…1).
@@ -244,6 +257,7 @@ final class RainStop: Stop {
             bokehR = mixf(1, 1.25, k)
         }
 
+        rainK *= min(1.2, pour); dropsK *= min(1.15, 0.6 + 0.45 * pour)
         // ---- the hour and the rare moments
         let w = shared.world
         let dayK = w.day, nightK = w.night
@@ -310,7 +324,7 @@ final class RainStop: Stop {
         e.setFragmentBytes(&look, length: MemoryLayout<RainLook>.stride, index: 2)
         e.drawIndexedPrimitives(type: .triangle, indexCount: propCount, indexType: .uint32, indexBuffer: propIB, indexBufferOffset: 0)
 
-        shared.drawMascot(e, cam: &cam, pose: pose, rig: &rig)
+        shared.drawMascot(e, cam: &cam, pose: shared.activity(pose, plan: plan, t: t), rig: &rig)
 
         e.setRenderPipelineState(roomPSO)
         e.setDepthStencilState(gpu.depthRead)

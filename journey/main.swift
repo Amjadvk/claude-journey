@@ -46,6 +46,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// in-app updates from QStore (feed + signing key are in Info.plist)
     private let updater = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
 
+    private let sightings = Sightings()
+    /// "auto" (from the time zone) or a Climate raw value
+    private var climateSetting: String {
+        get { defaults.string(forKey: "climate") ?? "auto" }
+        set { defaults.set(newValue, forKey: "climate") }
+    }
+
     /// seconds spent at each place
     private var pace: Double {
         get { let v = defaults.double(forKey: "pace"); return v == 0 ? 15 * 60 : v }
@@ -87,8 +94,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // MARK: windows
 
     private func applyPace(_ e: Engine) {
-        e.journey.stay = ProcessInfo.processInfo.environment["JOURNEY_STAY"].flatMap(Double.init) ?? pace
-        e.journey.travel = ProcessInfo.processInfo.environment["JOURNEY_TRAVEL"].flatMap(Double.init) ?? (pace < 120 ? 40 : 75)
+        let stay = ProcessInfo.processInfo.environment["JOURNEY_STAY"].flatMap(Double.init) ?? pace
+        let travel = ProcessInfo.processInfo.environment["JOURNEY_TRAVEL"].flatMap(Double.init) ?? (pace < 120 ? 40 : 75)
+        if stay != e.journey.stay || travel != e.journey.travel {
+            e.journey.stay = stay; e.journey.travel = travel
+            if e.journey.scheduled { e.rebuildItinerary() }
+        }
     }
 
     private func buildWindows() {
@@ -101,6 +112,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             engine?.journey.force(index: keep, travel: nil)
             engine?.journey.arriveHandlers.append { [weak self] i in
                 self?.defaults.set(i, forKey: "place")
+            }
+            if let e = engine {
+                applyPace(e)
+                applySettings(e)
+                e.world.onSighting = { [weak self] key in self?.sightings.record(key) }
+                e.followItinerary()
             }
         }
         guard let engine else { return }
@@ -198,6 +215,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func applySettings(_ e: Engine) {
+        if ProcessInfo.processInfo.environment["JOURNEY_CLIMATE"] == nil {
+            let g = Climate.guess(zone: TimeZone.current.identifier)
+            e.world.climate = Climate(rawValue: climateSetting) ?? g.0
+            e.world.south = g.south
+        }
         e.captionsOn = captions
         e.world.followClock = followClock
         if sound {
@@ -237,6 +259,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var captionItem, soundItem: NSMenuItem?
     private var lightItems: [NSMenuItem] = []
     private var screenItems: [NSMenuItem] = []
+    private var climateItems: [NSMenuItem] = []
+    private var todayItem: NSMenuItem?
+    private var sightingsMenu = NSMenu()
 
     private func buildStatusItem() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -249,6 +274,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let now = NSMenuItem(title: "", action: nil, keyEquivalent: "")
         now.isEnabled = false
         menu.addItem(now); nowItem = now
+        let today = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+        today.isEnabled = false
+        menu.addItem(today); todayItem = today
+        let sg = NSMenuItem(title: "Sightings", action: nil, keyEquivalent: ""); sg.submenu = sightingsMenu; menu.addItem(sg)
         let go = NSMenuItem(title: "Travel to the Next Place", action: #selector(travelNow), keyEquivalent: "n")
         go.target = self; menu.addItem(go)
         let pl = NSMenuItem(title: "Go To", action: nil, keyEquivalent: ""); pl.submenu = placesMenu; menu.addItem(pl)
@@ -261,6 +290,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             lMenu.addItem(it); lightItems.append(it)
         }
         let li0 = NSMenuItem(title: "Lighting", action: nil, keyEquivalent: ""); li0.submenu = lMenu; menu.addItem(li0)
+        let cMenu = NSMenu()
+        let guess = Climate.guess(zone: TimeZone.current.identifier).0
+        for key in ["auto"] + Climate.allCases.map(\.rawValue) {
+            let label = key == "auto" ? "Automatic (\(guess.label))" : Climate(rawValue: key)!.label
+            let it = NSMenuItem(title: label, action: #selector(setClimate(_:)), keyEquivalent: "")
+            it.target = self; it.representedObject = key
+            cMenu.addItem(it); climateItems.append(it)
+        }
+        let cl0 = NSMenuItem(title: "Seasons", action: nil, keyEquivalent: ""); cl0.submenu = cMenu; menu.addItem(cl0)
         let ci = NSMenuItem(title: "Show Place Names", action: #selector(toggleCaptions), keyEquivalent: "")
         ci.target = self; menu.addItem(ci); captionItem = ci
         let si = NSMenuItem(title: "Ambient Sound", action: #selector(toggleSound), keyEquivalent: "")
@@ -346,6 +384,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 placesMenu.addItem(it)
             }
         }
+        if let e = engine {
+            let w = e.world
+            var line = "\(w.season.name == "Off" ? "Seasons off" : w.season.name)"
+            if let f = w.featured {
+                let place = Moments.info(f.key).map { e.stops[$0.place].name } ?? ""
+                if w.wallClock < f.start + Double(f.times - 1) * f.gap + f.lasts {
+                    line += " · something special around \(clockString(f.start)) in \(place)"
+                } else if sightings.entries[f.key].map({ Calendar.current.isDateInToday($0.last) }) == true {
+                    line += " · you saw today's special moment"
+                }
+            }
+            todayItem?.title = line
+            sightingsMenu.removeAllItems()
+            let seen = sightings.entries
+            let found = Moments.all.filter { seen[$0.key] != nil }.count
+            let head = NSMenuItem(title: "\(found) of \(Moments.all.count) found", action: nil, keyEquivalent: "")
+            head.isEnabled = false
+            sightingsMenu.addItem(head)
+            sightingsMenu.addItem(.separator())
+            for m in Moments.all.sorted(by: { ($0.rarity, $0.place) < ($1.rarity, $1.place) }) {
+                let title: String
+                if let s = seen[m.key] {
+                    let when = Calendar.current.isDateInToday(s.last) ? "today" : DateFormatter.localizedString(from: s.last, dateStyle: .short, timeStyle: .none)
+                    title = "\(m.name) — \(m.rarity.label), seen \(s.count == 1 ? "once" : "\(s.count) times"), last \(when)"
+                } else {
+                    title = "???  — \(m.rarity.label), \(m.place < e.stops.count ? e.stops[m.place].name : "")"
+                }
+                let it = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+                it.isEnabled = seen[m.key] != nil
+                sightingsMenu.addItem(it)
+            }
+        }
+        climateItems.forEach { $0.state = ($0.representedObject as? String) == climateSetting ? .on : .off }
         captionItem?.state = captions ? .on : .off
         soundItem?.state = sound ? .on : .off
         volumeSlider?.isEnabled = sound
@@ -361,6 +432,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         lockNowItem?.isHidden = !(LockScreen.available && lockScreen)
     }
 
+    private func clockString(_ secs: Double) -> String {
+        let d = Calendar.current.startOfDay(for: Date()).addingTimeInterval(secs)
+        return DateFormatter.localizedString(from: d, dateStyle: .none, timeStyle: .short)
+    }
+    @objc private func setClimate(_ s: NSMenuItem) {
+        climateSetting = s.representedObject as! String
+        if let e = engine { applySettings(e) }; refreshChecks()
+    }
     @objc private func travelNow() { engine?.journey.travelNow() }
     @objc private func goTo(_ s: NSMenuItem) { engine?.journey.go(to: s.tag) }
     @objc private func setLighting(_ s: NSMenuItem) {
@@ -502,6 +581,25 @@ if let i = args.firstIndex(of: "--lock-screen"), args.count > i + 1 {
         print("lock screen applied:", LockScreen.isApplied(), "setting:", UserDefaults.standard.bool(forKey: "lockScreen"))
         exit(0)
     } catch { print("lock screen error:", error); exit(1) }
+}
+// --itinerary: print the day's journey (JOURNEY_DATE=YYYY-MM-DD for another day), its season and special moment
+if args.contains("--itinerary") {
+    guard let dev = MTLCreateSystemDefaultDevice(), let e = try? Engine(device: dev, quality: .low) else { exit(1) }
+    e.followItinerary()
+    let w = e.world
+    func hm(_ s: Double) -> String { String(format: "%02d:%02d", Int(s) / 3600, (Int(s) / 60) % 60) }
+    print("\(w.year)-\(w.month)-\(w.dayOfMonth)  climate \(w.climate.rawValue)\(w.south ? " (south)" : "")  season \(w.season.name)",
+          String(format: "lush %.2f dry %.2f snow %.2f rain %.2f mist %.2f blossom %.2f leaves %.2f lanterns %.0f",
+                 w.season.lush, w.season.dry, w.season.snow, w.season.rain, w.season.mist, w.season.blossom, w.season.leaves, w.season.lanterns))
+    if let f = w.featured { print("special moment: \(f.key) at \(hm(f.start)), \(f.times)× every \(Int(f.gap / 60)) min, \(Int(f.lasts)) s each") }
+    var counts = [Int](repeating: 0, count: e.stops.count)
+    for (i, l) in e.journey.legs.enumerated() where l.start < 86400 {
+        counts[l.place] += 1
+        let v = e.visit(for: l.place, leg: i)
+        print("\(hm(l.start))–\(hm(l.end))  \(e.stops[l.place].name)  (\(Int((l.end - l.start) / 60)) min)\(v.wet > 0 ? String(format: "  wet %.2f", v.wet) : "")\(v.snowing ? "  snowing" : "")")
+    }
+    print("visits:", zip(e.stops.map(\.name), counts).map { "\($0) \($1)" }.joined(separator: ", "))
+    exit(0)
 }
 if let i = args.firstIndex(of: "--snapshot"), args.count > i + 4 {
     let place = Int(args[i + 1]) ?? 0

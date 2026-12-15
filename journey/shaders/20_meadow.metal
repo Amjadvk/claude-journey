@@ -3,6 +3,15 @@
 //             p2 = (fog density, train phase 0..1 or -1, 0, 0)
 
 // Time of day: p3 = (day, night, dawn share of the dusk look, sun elevation); sunDir.w = travel darkness.
+// Weather: sunCol.w = overcast 0…1 (a grey, rainy-day sky). The season (buffer 4 of the terrain and grass)
+// tints the ground: lush green, sun-dried gold, snow, flowers in the grass.
+struct MeadowS { float4 a; float4 b; float4 c; };   // a (lush, dry, snow, overcast), b (blossom, colour rgb), c (bare, haze, 0, 0)
+
+// a flat rainy-day grey made from a colour's brightness
+inline float3 meadow_overcast(float3 col, float k) {
+  float l = dot(col, float3(0.30, 0.55, 0.15));
+  return mix(col, float3(l) * float3(0.93, 0.97, 1.04), k);
+}
 // The key light (sunDir.xyz / sunCol) is the sun by day and dusk, the moon at night.
 constant float3 MEADOW_MOON = float3(-0.118, 0.228, -0.966);
 
@@ -63,6 +72,8 @@ inline float3 meadowHorizon(float3 d, constant Cam& C) {
   float2 mh = normalize(MEADOW_MOON.xz);
   hor += float3(0.02, 0.026, 0.04) * pow(dot(dh, mh) * 0.5 + 0.5, 8.0) * nt;
   float3 nightHor = float3(0.018, 0.022, 0.05) + float3(0.04, 0.02, 0.02) * pow(az, 6.0);
+  float oc = C.sunCol.w;
+  hor = meadow_overcast(hor, oc * 0.85) * (1.0 - 0.25 * oc);
   return mix(hor, nightHor, night);
 }
 
@@ -166,8 +177,18 @@ inline float3 meadowSky(float3 d, constant Cam& C) {
     }
   }
 
+  // a rainy day: the cloud deck closes over, the sun and stars are hidden
+  float oc = C.sunCol.w;
+  if (oc > 0.001) {
+    float2 uvo = d.xz / (max(h, 0.0) + 0.08) + float2(t * 0.006, 0.0);
+    float n = fbmN(uvo * float2(0.5, 1.1) + 7.0, 4);
+    float3 deck = meadow_overcast(mix(hor, mid * 1.6 + 0.01, sstep(0.0, 0.5, h)), 1.0) * (0.75 + 0.35 * n) * (1.0 - 0.3 * oc);
+    col = mix(col, deck, oc * 0.92 * sstep(-0.02, 0.02, h));
+  }
   // a rare, loose flock of small birds crossing far away (p2.z = progress, < 0 when none)
-  if (C.p2.z >= 0.0 && h > 0.05 && h < 0.34) col = meadow_birds(col, d, h, C, hor);
+  if (C.p2.z >= 0.0 && C.p2.z <= 1.0 && h > 0.05 && h < 0.34) col = meadow_birds(col, d, h, C, hor);
+  // a meteor shower some night (p2.z - 2 = its progress)
+  if (C.p2.z >= 2.0) col += meteorShower(d, C.p2.z - 2.0, C.viewport.w, -3.02, 1.0, 0.08, 0.2) * (1.0 - cloudA) * (1.0 - oc);
 
   // silhouettes along the horizon: far hills, a tree line, and now and then a distant train
   float az = atan2(d.x, -d.z);
@@ -224,7 +245,8 @@ vertex TOut terrain_vs(const device TVert* V [[buffer(0)]], uint vid [[vertex_id
   return o;
 }
 
-fragment float4 terrain_fs(TOut in [[stage_in]], constant Cam& C [[buffer(1)]], constant Rig& R [[buffer(3)]]) {
+fragment float4 terrain_fs(TOut in [[stage_in]], constant Cam& C [[buffer(1)]], constant Rig& R [[buffer(3)]],
+                           constant MeadowS& S [[buffer(4)]]) {
   float3 N = normalize(in.n);
   float3 V = normalize(C.camPos.xyz - in.wpos);
   float3 L = C.sunDir.xyz;
@@ -233,6 +255,10 @@ fragment float4 terrain_fs(TOut in [[stage_in]], constant Cam& C [[buffer(1)]], 
   float patch = vnoise(xz * 0.22) * 0.55 + vnoise(xz * 1.4) * 0.3 + vnoise(xz * 6.0) * 0.15;
   float3 albedo = mix(float3(0.030, 0.045, 0.014), float3(0.085, 0.095, 0.03), patch);
   albedo = mix(albedo, float3(0.13, 0.095, 0.045), sstep(0.58, 0.78, vnoise(xz * 0.07 + 4.0)) * 0.7);
+  // the season: fresher green, or dried to straw, or under snow
+  albedo = mix(albedo, albedo * float3(0.75, 1.25, 0.8), S.a.x * 0.6);
+  albedo = mix(albedo, float3(0.12, 0.10, 0.05) * (0.7 + 0.6 * patch), S.a.y * 0.55);
+  albedo = mix(albedo, float3(0.62, 0.66, 0.72) * (0.85 + 0.15 * patch), S.a.z * sstep(0.25, 0.6, patch + 0.35 * S.a.z) * sstep(0.3, 0.8, N.y));
   float farK = sstep(5.0, 28.0, dist);
   float trans = pow(saturate(dot(-V, L)), 10.0);
   float3 lit = albedo * (C.sunCol.rgb * (0.12 * saturate(dot(N, L) + 0.4) + 0.5 * trans) + R.ambTop.rgb * 1.2);
@@ -324,7 +350,7 @@ vertex GOut grass_vs(const device float2* blade [[buffer(0)]], const device GIns
 }
 
 fragment float4 grass_fs(GOut in [[stage_in]], bool ff [[front_facing]],
-                         constant Cam& C [[buffer(1)]], constant Rig& R [[buffer(3)]]) {
+                         constant Cam& C [[buffer(1)]], constant Rig& R [[buffer(3)]], constant MeadowS& S [[buffer(4)]]) {
   float y = in.uv.y;
   float across = abs(in.uv.x);
   int type = int(in.type + 0.5);
@@ -352,6 +378,11 @@ fragment float4 grass_fs(GOut in [[stage_in]], bool ff [[front_facing]],
   } else if (head) {
     albedo = mix(float3(0.13, 0.14, 0.09), float3(0.17, 0.17, 0.11), hue);
     transTint = float3(1.15, 1.3, 0.75);
+    // in flower season the seed heads are blossoms (kanikonna gold in Kerala, pink in a temperate spring)
+    // only some of the heads, in bright clusters, so it reads as flowers among green, never as dry grass
+    float bl = S.b.x * step(hue, 0.32) * sstep(0.35, 0.6, vnoise(float2(in.uv.x * 23.0 + hue * 40.0, y * 37.0)));
+    albedo = mix(albedo, S.b.yzw * 0.6, bl);
+    transTint = mix(transTint, float3(1.3, 1.1, 0.6), bl);
   } else {
     float3 g0 = mix(float3(0.030, 0.062, 0.025), float3(0.040, 0.075, 0.028), hue);
     float3 g1 = mix(float3(0.085, 0.14, 0.055), float3(0.11, 0.15, 0.06), hue);
@@ -359,6 +390,13 @@ fragment float4 grass_fs(GOut in [[stage_in]], bool ff [[front_facing]],
     albedo = mix(albedo, float3(0.13, 0.13, 0.07), dry * 0.35 * y);
     transTint = float3(1.1, 1.4, 0.72);
   }
+  // the season: lush green, sun-dried gold, wintry brown, snow on the blades
+  albedo = mix(albedo, albedo * float3(0.8, 1.22, 0.75), S.a.x * 0.55 * (type == 1 ? 0.0 : 1.0));
+  albedo = mix(albedo, float3(0.16, 0.13, 0.055) * (0.8 + 0.4 * hue), S.a.y * (0.35 + 0.5 * dry) * y);
+  albedo = mix(albedo, float3(0.09, 0.075, 0.05) * (0.8 + 0.4 * hue), S.c.x * 0.6);
+  float snowK = S.a.z * (0.45 + 0.55 * sstep(0.2, 0.9, y)) * (0.6 + 0.4 * hue);
+  albedo = mix(albedo, float3(0.55, 0.58, 0.64), snowK);
+  transTint = mix(transTint, float3(1.0), snowK);
 
   float shadowY = sstep(0.0, 0.95, y);
   float ndl = saturate(dot(N, L));
@@ -459,4 +497,86 @@ fragment float4 meadow_fox_fs(MeadowFoxOut in [[stage_in]], constant Cam& C [[bu
   float3 col = alb * (R.ambTop.rgb * 1.6 + C.sunCol.rgb * 0.18) + C.sunCol.rgb * alb * rim * 0.5;
   col = meadowFog(col, in.wpos, C);
   return float4(col, a * F.anim.w);
+}
+
+// ------------------------------------------------------------------ a Kerala paper star (Christmas season)
+// A five-pointed paper star lantern with a light inside, hung from a bamboo pole, two paper tails
+// fluttering below. Drawn on an upright card that turns to face the camera: x -0.5…0.5 m, y 0…3 m.
+struct MeadowStarU { float4 base; float4 right; float4 info; };   // base xyz ground point; right xyz; info (glow, wind phase, fade, 0)
+struct MeadowStarOut { float4 pos [[position]]; float2 q; float3 wpos; };
+
+vertex MeadowStarOut meadow_star_vs(uint vid [[vertex_id]], constant Cam& C [[buffer(1)]], constant MeadowStarU& U [[buffer(2)]]) {
+  const float2 corners[4] = { float2(-0.55, 0.0), float2(0.55, 0.0), float2(-0.55, 3.05), float2(0.55, 3.05) };
+  float2 q = corners[vid];
+  float3 w = U.base.xyz + U.right.xyz * q.x + float3(0.0, q.y, 0.0);
+  MeadowStarOut o;
+  o.pos = C.viewProj * float4(w, 1.0);
+  o.q = q;
+  o.wpos = w;
+  return o;
+}
+
+inline float meadow_star5(float2 p, float r, float rf) {
+  const float2 k1 = float2(0.809016994375, -0.587785252292);
+  const float2 k2 = float2(-k1.x, k1.y);
+  p.x = abs(p.x);
+  p -= 2.0 * max(dot(k1, p), 0.0) * k1;
+  p -= 2.0 * max(dot(k2, p), 0.0) * k2;
+  p.x = abs(p.x);
+  p.y -= r;
+  float2 ba = rf * float2(-k1.y, k1.x) - float2(0.0, 1.0);
+  float h = clamp(dot(p, ba) / dot(ba, ba), 0.0, r);
+  return length(p - ba * h) * sign(p.y * ba.x - p.x * ba.y);
+}
+
+fragment float4 meadow_star_fs(MeadowStarOut in [[stage_in]], constant Cam& C [[buffer(1)]], constant Rig& R [[buffer(3)]],
+                               constant MeadowStarU& U [[buffer(2)]]) {
+  float2 q = in.q;
+  float t = C.camPos.w;
+  float glow = U.info.x;
+  float sway = 0.03 * sin(t * 0.8 + U.info.y);
+  float px = max(fwidth(q.x), 0.004);
+  float3 col = float3(0.0);
+  float a = 0.0;
+  // the bamboo pole and its arm, and the string
+  float pole = 1.0 - sstep(0.018 - px, 0.018 + px, abs(q.x - 0.40));
+  pole *= step(q.y, 2.98);
+  float arm = (1.0 - sstep(0.014 - px, 0.014 + px, abs(q.y - 2.95 + 0.04 * q.x))) * step(-0.02, q.x) * step(q.x, 0.42);
+  float3 bamboo = float3(0.10, 0.08, 0.045) * (R.ambTop.rgb * 2.0 + C.sunCol.rgb * 0.15);
+  col = mix(col, bamboo, max(pole, arm)); a = max(a, max(pole, arm));
+  float2 c = float2(sway * 2.0, 2.36);
+  float str = (1.0 - sstep(0.004, 0.004 + px, abs(q.x - mix(0.0, c.x, (2.95 - q.y) / 0.3)))) * step(2.63, q.y) * step(q.y, 2.95);
+  col = mix(col, float3(0.02), str); a = max(a, str * 0.8);
+  // the paper tails, fluttering in the breeze
+  for (int i = 0; i < 2; i++) {
+    float sx = c.x + (i == 0 ? -0.11 : 0.11);
+    float y0 = 2.18, y1 = 1.40 + 0.05 * float(i);
+    float k = saturate((y0 - q.y) / (y0 - y1));
+    float x = sx + k * k * (0.10 * sin(t * 1.6 + float(i) * 2.0 + U.info.y) + (i == 0 ? -0.05 : 0.05));
+    float wdt = 0.03 * (1.0 - 0.5 * k);
+    float tail = (1.0 - sstep(wdt - px, wdt + px, abs(q.x - x))) * step(y1, q.y) * step(q.y, y0);
+    float3 paper = mix(float3(0.85, 0.62, 0.10), float3(0.75, 0.10, 0.06), float(i));
+    float3 tc = paper * (R.ambTop.rgb * 1.6 + C.sunCol.rgb * 0.25) + paper * glow * 0.5 * (1.0 - k);
+    col = mix(col, tc, tail); a = max(a, tail);
+  }
+  // the star: two-tone paper faces on each arm, lit from inside
+  float2 p = (q - c) / 0.31;
+  float d = meadow_star5(float2(p.x, -p.y) * float2(1.0, -1.0), 1.0, 0.45);
+  float inS = 1.0 - sstep(-px * 4.0, px * 4.0, d);
+  if (inS > 0.0) {
+    float ang = atan2(p.x, p.y) / 6.2831853 * 5.0;
+    float face = fract(ang + 0.5) < 0.5 ? 1.0 : 0.62;
+    float rr = length(p);
+    float3 paper = mix(float3(0.80, 0.08, 0.05), float3(1.0, 0.55, 0.10), sstep(0.15, 0.0, -d) * 0.0 + sstep(0.55, 0.0, rr) * 0.6);
+    float3 lit = paper * face * (R.ambTop.rgb * 2.0 + C.sunCol.rgb * 0.35);
+    float3 inner = paper * face * glow * (1.6 + 2.5 * exp(-rr * rr * 3.0));
+    // a pale paper rim along the edges
+    float rim = sstep(-0.06, -0.01, d);
+    float3 sc = lit + inner + float3(1.0, 0.85, 0.6) * rim * 0.25 * (0.2 + glow);
+    col = mix(col, sc, inS); a = max(a, inS);
+  }
+  a *= U.info.z;
+  if (a < 0.02) discard_fragment();
+  col = meadowFog(col, in.wpos, C);
+  return float4(col, a);
 }

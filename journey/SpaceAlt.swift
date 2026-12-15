@@ -16,9 +16,11 @@ final class SpaceAltStop: Stop {
     private let bgPSO: MTLRenderPipelineState
     private let sky: MTLTexture
     private var rocks: [RockMesh] = []
-    private let dustVB: MTLBuffer
-    private let dustCount: Int
+    private var dustVB: MTLBuffer
+    private var dustCount: Int
     private var t: Float = 120
+    /// what the mascot gets up to this visit
+    private var plan = ActivityPlan()
 
     private struct Chunk { var pos: V3; var scale: V3; var axis: V3; var spin: Float; var mesh: Int; var tone: Float; var seed: Float }
     private var chunks: [Chunk] = []
@@ -77,8 +79,19 @@ final class SpaceAltStop: Stop {
             }
         }
 
-        var rng = Rng(9191)
+        let d = SpaceAltStop.layout(variant: variant, seed: 9191, gpu: gpu)
+        rocks = d.rocks; chunks = d.chunks; ringP = d.ringP; ringA = d.ringA
+        dustVB = gpu.buf(d.dust); dustCount = d.dust.count
+    }
+
+    /// The drifting chunks and grains (variant c) or the dust (a, b), laid out from a seed.
+    private static func layout(variant: Character, seed: UInt64, gpu: GPU, rocks old: [RockMesh] = [])
+        -> (rocks: [RockMesh], chunks: [Chunk], dust: [PtI], ringP: V3, ringA: V3) {
+        var rng = Rng(seed)
         var dust: [PtI] = []
+        var chunks: [Chunk] = []
+        var rocks = old
+        var ringP = V3(), ringA = V3(0, 1, 0)
         switch variant {
         case "c":
             // the ring plane sits ~1.3 units below the camera, the planet far ahead and to the right
@@ -86,8 +99,9 @@ final class SpaceAltStop: Stop {
             var P = V3(sinf(0.68) * 200, 0, -cosf(0.68) * 200)
             P += ringA * (-1.3 - simd_dot(P, ringA))          // camera height above the plane = 1.3
             ringP = P
-            rocks = [11.2, 23.7, 41.9].map { s in buildRockMesh(gpu: gpu, subdiv: 4, seed: s, rough: 0.55) { $0 } }
-            for _ in 0..<34 {
+            if rocks.isEmpty { rocks = [11.2, 23.7, 41.9].map { s in buildRockMesh(gpu: gpu, subdiv: 4, seed: s, rough: 0.55) { $0 } } }
+            let many = 22 + Int(rng.next() * 24)             // some visits the ring is crowded, some sparse
+            for _ in 0..<many {
                 let x = rng.range(-16, 14), z = -rng.range(4, 46)
                 if abs(x + 0.6) < 2.6 && z > -9 { continue }              // keep clear of the mascot's path
                 var p = V3(x, 0, z)
@@ -115,7 +129,20 @@ final class SpaceAltStop: Stop {
             }
         }
         if dust.isEmpty { dust.append(PtI(pos: V4(0, 0, 0, 0), col: V4(0, 0, 0, 2))) }
-        dustVB = gpu.buf(dust); dustCount = dust.count
+        return (rocks, chunks, dust, ringP, ringA)
+    }
+
+    /// Each visit: a different stretch of ring and a different moment in the drift.
+    private var yawOff: Float = 0
+    func prepare(_ visit: Visit) {
+        plan = ActivityPlan(seed: visit.seed, options: [.nap, .hum, .curious])
+        t = 60 + visit.r(1) * 900
+        yawOff = (visit.r(2) - 0.5) * 0.08
+        if visit.seed != 0 {
+            let d = SpaceAltStop.layout(variant: v, seed: visit.seed, gpu: gpu, rocks: rocks)
+            chunks = d.chunks
+            dustVB = gpu.buf(d.dust); dustCount = d.dust.count
+        }
     }
 
     func step(dt: Float) { t += dt }
@@ -134,7 +161,7 @@ final class SpaceAltStop: Stop {
         }
         let eye = V3(sinf(t * 0.05) * 0.18, sinf(t * 0.041) * 0.12, 0)
         let basePitch: Float = v == "a" ? -0.05 : (v == "c" ? 0.03 : 0.01)
-        let target = eye + dirFrom(yaw: -0.03 + sinf(t * 0.02) * 0.02, pitch: basePitch + camPitch) * 10
+        let target = eye + dirFrom(yaw: -0.03 + yawOff + sinf(t * 0.02) * 0.02, pitch: basePitch + camPitch) * 10
         let fovy: Float = size.x / size.y < 1.4 ? 0.9 : 0.74
         var cam = Cam()
         cam.setup(eye: eye, target: target, fovy: fovy, size: size, time: t, far: 2000)
@@ -195,7 +222,7 @@ final class SpaceAltStop: Stop {
             pose.legPitch[i] = 0.3 + 0.28 * sinf(t * 0.55 + fi * 0.9)
             pose.legSwing[i] = (fi < 1.5 ? -1 : 1) * (0.12 + 0.08 * sinf(t * 0.4 + fi * 1.7))
         }
-        shared.drawMascot(e, cam: &cam, pose: pose, rig: &rig)
+        shared.drawMascot(e, cam: &cam, pose: shared.activity(pose, plan: plan, t: t), rig: &rig)
 
         e.setRenderPipelineState(bgPSO)
         e.setDepthStencilState(gpu.depthRead)

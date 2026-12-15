@@ -41,6 +41,8 @@ final class DeepStop: Stop {
     private let rock: RockMesh
     private var schools: [DeepSchool]
     private var t: Float = 120
+    /// what the mascot gets up to this visit
+    private var plan = ActivityPlan()
 
     private static let snowCount = 1400
     private static let trailCount = 140
@@ -289,6 +291,19 @@ final class DeepStop: Stop {
 
     func step(dt: Float) { t += dt }
 
+    /// Each visit: a different moment in the schools' loops, murkier or clearer water, brighter or
+    /// dimmer light from above, and the bubble hanging a little higher or lower.
+    private var clarity: Float = 1, shafts: Float = 1, homeY: Float = 0, yawOff: Float = 0
+    func prepare(_ visit: Visit) {
+        plan = ActivityPlan(seed: visit.seed, options: [.nap, .curious, .hum])
+        guard visit.seed != 0 else { return }
+        t = 120 + visit.r(1) * 1500
+        clarity = 0.82 + 0.36 * visit.r(2)
+        shafts = 0.8 + 0.45 * visit.r(3)
+        homeY = (visit.r(4) - 0.5) * 0.35
+        yawOff = (visit.r(5) - 0.5) * 0.06
+    }
+
     /// water colour looking horizontally at depth D (matches deep_water in the shader)
     private func waterColor(_ D: Float) -> V3 {
         let k: Float = 0.124
@@ -321,21 +336,21 @@ final class DeepStop: Stop {
         let aspect = size.x / size.y
         let fovy: Float = aspect < 1.4 ? 0.9 : 0.74
         let eye = V3(sinf(t * 0.031) * 0.12, sinf(t * 0.043) * 0.08, 0)
-        let target = eye + dirFrom(yaw: sinf(t * 0.017) * 0.025, pitch: pitch + sinf(t * 0.05) * 0.008) * 10
+        let target = eye + dirFrom(yaw: yawOff + sinf(t * 0.017) * 0.025, pitch: pitch + sinf(t * 0.05) * 0.008) * 10
         var cam = Cam()
         cam.setup(eye: eye, target: target, fovy: fovy, size: size, time: t, near: 0.05, far: 400)
         let L = simd_normalize(V3(0.18, 1, -0.12))
         cam.sunDir = V4(L, 0)
         // the hour: a little more soft light from above by day, darker water and more glow at night
         let world = shared.world
-        let waterK = 1 + 0.28 * world.day - 0.5 * world.night
-        let light = mixf(1.25, 0.34, D) * (1 + 0.45 * world.day - 0.45 * world.night)
+        let waterK = (1 + 0.28 * world.day - 0.5 * world.night) * clarity
+        let light = mixf(1.25, 0.34, D) * (1 + 0.45 * world.day - 0.45 * world.night) * shafts
         cam.sunCol = V4(V3(0.36, 0.66, 0.78) * light, 0)
 
         // ---- the mascot and its bubble
         var pose = Pose()
         pose.scale = 0.62
-        let home = V3(aspect < 1.4 ? -0.55 : -0.95, 0.12, -4.6)
+        let home = V3(aspect < 1.4 ? -0.55 : -0.95, 0.12 + homeY, -4.6)
         var pos = home + V3(0.14 * sinf(t * 0.13) + 0.05 * sinf(t * 0.29), 0.09 * sinf(t * 0.6) + 0.03 * sinf(t * 1.1), 0.12 * sinf(t * 0.09))
         pos.y += drop * 12
         pos.x -= drop * 0.6
@@ -486,7 +501,7 @@ final class DeepStop: Stop {
         e.setVertexBuffer(kelpBuf, offset: 0, index: 4)
         e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: DeepStop.kelpVerts, instanceCount: kelpCount)
 
-        if pose.fade > 0.002 { shared.drawMascot(e, cam: &cam, pose: pose, rig: &rig) }
+        if pose.fade > 0.002 { shared.drawMascot(e, cam: &cam, pose: shared.activity(pose, plan: plan, t: t), rig: &rig) }
 
         // ---- the water itself, behind everything
         e.setRenderPipelineState(bgPSO)

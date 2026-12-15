@@ -6,6 +6,8 @@ struct MVert { var pos: V4; var nrm: V4 }
 struct MascotU { var model = matrix_identity_float4x4; var legPitch = V4(); var legSwing = V4(); var eye = V4(1, 0, 0, 0); var extra = V4(1, 0, 0, 0) }
 struct RockU { var model = matrix_identity_float4x4; var contact = V4(); var params = V4(0, 0, 1, 0) }
 struct PtI { var pos: V4; var col: V4 }
+/// Falling weather (see shaders/15_fall.metal): kind 0 snow, 1 petal, 2 leaf, 3 rain.
+struct FallU { var box = V4(); var vel = V4(); var col = V4(); var extra = V4() }
 
 /// Body pose of the mascot. Origin is the bottom centre of the body; one unit = body width.
 struct Pose {
@@ -18,6 +20,30 @@ struct Pose {
     var look = V2()
     var fade: Float = 1
     var model: M4 { translation(pos) * rotY(yaw) * rotX(pitch) * rotZ(roll) * scaling(V3(repeating: scale)) }
+}
+
+/// Things the mascot gets up to during a visit, a few minutes at a time.
+enum Activity: Int, CaseIterable { case none, nap, hum, recline, curious }
+
+/// Which activities suit a place, and the visit's seed that orders them.
+struct ActivityPlan {
+    var seed: UInt64 = 0
+    var options: [Activity] = []
+    /// the activity at place-clock t and how fully it is under way (0…1)
+    func at(_ t: Float) -> (Activity, Float) {
+        if let f = ProcessInfo.processInfo.environment["JOURNEY_ACTIVITY"].flatMap(Int.init).flatMap(Activity.init(rawValue:)) { return (f, 1) }
+        guard !options.isEmpty, seed != 0 else { return (.none, 0) }
+        let s0 = Int32(truncatingIfNeeded: Int64(bitPattern: seed))
+        // segments of 2½–4½ minutes; about half of them the mascot just takes in the view
+        let segLen: Float = 150 + 120 * hash2i(s0, 17)
+        let k = (t / segLen).rounded(.down)
+        let ki = Int32(truncatingIfNeeded: Int(k))
+        let r = hash2i(ki &+ s0, 31)
+        if r < 0.45 { return (.none, 0) }
+        let a = options[min(options.count - 1, Int(hash2i(ki &+ s0, 37) * Float(options.count)))]
+        let ph = t - k * segLen
+        return (a, smooth(0, 5, ph) * (1 - smooth(segLen - 5, segLen, ph)))
+    }
 }
 
 /// 1 = eyes open, 0 = closed. Irregular blinks every few seconds, sometimes a double blink.
@@ -35,7 +61,7 @@ func eyeOpen(_ t: Float) -> Float {
 }
 
 final class SharedObjects {
-    let mascotPSO, rockPSO, ptPSO: MTLRenderPipelineState
+    let mascotPSO, rockPSO, ptPSO, fallPSO: MTLRenderPipelineState
     let mascotVB, mascotIB: MTLBuffer
     let mascotCount: Int
     let gpu: GPU
@@ -48,6 +74,7 @@ final class SharedObjects {
         mascotPSO = try gpu.pso("mascot_vs", "mascot_fs")
         rockPSO = try gpu.pso("rock_vs", "rock_fs")
         ptPSO = try gpu.pso("pt_vs", "pt_fs", blend: .additive)
+        fallPSO = try gpu.pso("fall_vs", "fall_fs", alphaToCoverage: true)
         var v: [MVert] = [], idx: [UInt32] = []
         SharedObjects.roundedBox(&v, &idx, half: V3(0.5, 0.33, 0.3), r: 0.1, n: 26, part: 0, offset: V3(0, 0.33, 0))
         for i in 0..<4 {
@@ -118,6 +145,87 @@ final class SharedObjects {
             let wiggle = smooth(0.5, 0.9, age) * (1 - smooth(1.8, 2.6, age))
             q.roll += 0.075 * sinf(age * 13) * wiggle
         }
+        return reactions(q, quiet: quiet)
+    }
+
+    /// Little reactions to the day, on top of everything else: a yawn late at night, a long stretch on
+    /// the first hello of a Monday morning, an extra happy wiggle on coming back from lunch.
+    private func reactions(_ p: Pose, quiet: Bool) -> Pose {
+        var q = p
+        if quiet { return q }
+        let t = world.time
+        let h = world.hour
+        // late at night (11 pm – 4 am): a slow yawn every minute or two
+        if (h >= 23 || h < 4) && world.doze < 0.5 {
+            let period: Float = 95
+            let k = (t / period).rounded(.down)
+            let ph = t - k * period - 20 - 40 * hash2i(Int32(k), 61)
+            let y = smooth(0, 1.2, ph) * (1 - smooth(2.8, 4.0, ph))
+            // only now and then (every eight minutes or so), so it stays a moment rather than a habit
+            if y > 0 && (hash2i(Int32(k), 62) < 0.2 || world.testGreetKind == 9) {
+                q.pitch -= 0.09 * y
+                q.open = min(q.open, 1 - 0.9 * y)
+                q.look = q.look + (V2(0, 0.5) - q.look) * y
+                for i in 0..<4 { q.legSwing[i] += (i < 2 ? -1 : 1) * 0.12 * y }
+            }
+        }
+        let kind = world.testGreetKind ?? world.greetKind
+        let age = world.greetAge
+        if age < 9 && world.greet > 0 {
+            switch kind {
+            case 1, 3:
+                // back from lunch (or a long time away): a bigger, longer wiggle
+                let w = smooth(0.5, 0.9, age) * (1 - smooth(4.5, 5.5, age))
+                q.roll += 0.06 * sinf(age * 11) * w
+                q.pitch -= 0.03 * w * (0.5 + 0.5 * sinf(age * 5.5))
+                for i in 0..<4 { q.legPitch[i] += 0.25 * max(0, sinf(age * 11 + Float(i % 2) * .pi)) * w }
+            case 2:
+                // Monday morning: a long, slow stretch first
+                let s = smooth(0.3, 1.5, age) * (1 - smooth(3.5, 4.8, age))
+                q.pitch -= 0.14 * s
+                q.open = min(q.open, 1 - 0.85 * s)
+                for i in 0..<4 { q.legSwing[i] += (i < 2 ? -1 : 1) * 0.2 * s; q.legPitch[i] += 0.35 * s }
+            default: break
+            }
+        }
+        return q
+    }
+
+    /// What the mascot is doing this part of the visit (napping, humming to itself, leaning back to
+    /// watch the sky, looking around curiously), blended over its place's own pose.
+    func activity(_ p: Pose, plan: ActivityPlan, t: Float) -> Pose {
+        var (a, k) = plan.at(t)
+        k *= 1 - world.travelK
+        if a == .none || k < 0.001 || p.fade < 0.99 { return p }
+        var q = p
+        switch a {
+        case .nap:
+            let breath = 0.5 + 0.5 * sinf(t * 0.8)
+            q.open = q.open + (0.03 - q.open) * k
+            q.look = q.look + (V2(0, -0.4) - q.look) * k
+            q.pitch += (0.05 + 0.03 * breath) * k
+            q.yaw += (0.12 - 0.05 * sinf(t * 0.05)) * k * 0.3
+            for i in 0..<4 { q.legSwing[i] *= 1 - 0.8 * k; q.legPitch[i] = mixf(q.legPitch[i], 0.75, 0.6 * k) }
+        case .hum:
+            let beat = t * 2 * .pi * 0.85
+            q.roll += 0.05 * sinf(beat * 0.5) * k
+            q.yaw += 0.05 * sinf(beat * 0.25) * k
+            q.pitch += 0.015 * sinf(beat) * k
+            q.open = min(q.open, 1 - 0.3 * k)
+            q.look = q.look + (V2(0.1 * sinf(beat * 0.25), 0.3) - q.look) * k
+            for i in 0..<4 { q.legPitch[i] += 0.22 * max(0, sinf(beat + Float(i % 2) * .pi)) * k }
+        case .recline:
+            q.pitch -= 0.42 * k
+            q.look = q.look + (V2(0.15 * sinf(t * 0.07), 1.0) - q.look) * k
+            for i in 0..<4 { q.legPitch[i] = mixf(q.legPitch[i], 1.35, 0.8 * k) }
+        case .curious:
+            let dart = sinf(t * 0.55) + 0.5 * sinf(t * 1.3 + 1)
+            q.look = q.look + (V2(0.75 * dart, 0.15 + 0.2 * sinf(t * 0.4)) - q.look) * k
+            q.yaw += 0.18 * sinf(t * 0.21) * k
+            q.pitch += 0.02 * sinf(t * 1.7) * k
+            q.roll += 0.03 * sinf(t * 0.9) * k
+        case .none: break
+        }
         return q
     }
 
@@ -152,6 +260,17 @@ final class SharedObjects {
         e.setFragmentBytes(&rig, length: MemoryLayout<LightRig>.stride, index: 3)
         e.drawIndexedPrimitives(type: .triangle, indexCount: mesh.count, indexType: .uint32, indexBuffer: mesh.ib, indexBufferOffset: 0)
         e.setCullMode(.none)
+    }
+
+    /// Rain, snow, petals or leaves drifting around the camera (`count` instances, `u.col.w` of them shown).
+    func drawFall(_ e: MTLRenderCommandEncoder, cam: inout Cam, u: inout FallU, count: Int) {
+        guard u.col.w > 0.001 else { return }
+        e.setRenderPipelineState(fallPSO)
+        e.setDepthStencilState(gpu.depthRead)
+        e.setCullMode(.none)
+        e.setVertexBytes(&cam, length: MemoryLayout<Cam>.stride, index: 1)
+        e.setVertexBytes(&u, length: MemoryLayout<FallU>.stride, index: 2)
+        e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: count)
     }
 
     func drawPoints(_ e: MTLRenderCommandEncoder, buffer: MTLBuffer, count: Int, cam: inout Cam) {
