@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.3.1
+
+- On battery with 20% or less left (or with Low Power Mode on), the wallpaper holds the current scene as a still until you plug in.
+- Uses much less power: the lock screen runs at 30 fps and holds still after two minutes with nobody at the Mac, and the desktop drops to 30 fps while you're away or the Mac runs hot.
+- Smarter frame rate on every screen: it slows down when windows cover most of the desktop (30 fps, or 15 when only a sliver shows), on screens you aren't working on, on battery, and when you're away. Uncovering the desktop or coming back brings it straight back to full speed.
+- Other Screens can now be turned off, so the wallpaper plays on the main screen only.
+
 ## 3.3.0
 
 - Every day is a new journey: the route, the order of places and how long the mascot stays change daily. Everyone on the same day and time zone sees the same route, so colleagues share the trip.

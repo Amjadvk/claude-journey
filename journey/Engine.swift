@@ -648,6 +648,9 @@ final class JourneyView: MTKView, MTKViewDelegate {
     /// this screen's offset from the main screen, in screen widths/heights (extended view)
     var screens = V2(0, 0)
     var primary = true
+    /// hold the current scene as a still (low battery): draw a few frames, then pause until cleared
+    var holdStill = false { didSet { if holdStill != oldValue { stillFrames = 0 } } }
+    private var stillFrames = 0
     private let targets = RenderTargets()
     static let logging = ProcessInfo.processInfo.environment["MEADOW_LOG"] != nil
     private var statFrames = 0, statGPU = 0.0, statClock = CACurrentMediaTime()
@@ -695,6 +698,10 @@ final class JourneyView: MTKView, MTKViewDelegate {
         }
         cmd.present(drawable)
         cmd.commit()
+        if holdStill {
+            stillFrames += 1
+            if stillFrames >= 4 { isPaused = true }
+        }
     }
 }
 

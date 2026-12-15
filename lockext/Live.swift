@@ -20,7 +20,13 @@ final class LiveRenderer {
     private var timer: DispatchSourceTimer?
     private var paused = false
     private var frames = 0, statClock = CACurrentMediaTime(), gpuTime = 0.0
-    let fps = 60
+    /// the lock screen is glanced at, not watched: 30 fps is plenty and halves the work
+    let fps = 30
+    /// with no keyboard or mouse for this long while locked, the lock screen holds still (nobody is
+    /// there; an awake external monitor would otherwise draw all night). Any input brings it back.
+    static let stillAfter: Double = 120
+    private var stillIdle = false
+    private var stillBattery = false
 
     let device = MTLCreateSystemDefaultDevice()
 
@@ -65,7 +71,7 @@ final class LiveRenderer {
         }
         th.name = "screensaver-observer"; th.start(); observerThread = th
         let t = DispatchSource.makeTimerSource(queue: queue)
-        t.schedule(deadline: .now() + 2, repeating: 2)
+        t.schedule(deadline: .now() + 1, repeating: 1)
         t.setEventHandler { [weak self] in self?.checkVisible() }
         t.resume(); watchTimer = t
     }
@@ -74,9 +80,17 @@ final class LiveRenderer {
         let locked = (session?["CGSSessionScreenIsLocked"] as? Int ?? 0) != 0
         let asleep = CGDisplayIsAsleep(CGMainDisplayID()) != 0
         let saver = saverRunning || (!locked && saverWindowOnScreen())
-        let visible = (locked || saver) && !asleep
+        // nobody at the Mac, or the battery running low: hold the last frame as a still
+        if let any = CGEventType(rawValue: ~0) {
+            let idle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: any)
+            stillIdle = idle > LiveRenderer.stillAfter
+        }
+        if let b = PowerWatch.state(), b.onBattery {
+            stillBattery = b.percent <= PowerWatch.threshold || ProcessInfo.processInfo.isLowPowerModeEnabled
+        } else { stillBattery = false }
+        let visible = (locked || saver) && !asleep && !stillIdle && !stillBattery
         if visible == paused {   // state changed
-            liveLog.notice("visible=\(visible) (locked=\(locked) saver=\(saver) asleep=\(asleep))")
+            liveLog.notice("visible=\(visible) (locked=\(locked) saver=\(saver) asleep=\(asleep) idle=\(self.stillIdle) battery=\(self.stillBattery))")
             paused = !visible
             engine?.resume()
             updateTimer()

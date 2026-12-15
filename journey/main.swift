@@ -18,6 +18,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statusItem: NSStatusItem!
     private var userPaused = false
     private var systemPaused = false
+    /// on battery and running low (or in Low Power Mode): the wallpaper holds still until plugged in
+    private var batteryPaused = false
+    private let power = PowerWatch()
     private let defaults = UserDefaults.standard
 
     private var quality: Quality {
@@ -32,6 +35,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var captions: Bool { get { flag("captions", true) } set { defaults.set(newValue, forKey: "captions") } }
     private var followClock: Bool { get { flag("followClock", true) } set { defaults.set(newValue, forKey: "followClock") } }
     private var extendScreens: Bool { get { flag("extendScreens", true) } set { defaults.set(newValue, forKey: "extendScreens") } }
+    /// play only on the main screen (other screens keep their normal desktop picture)
+    private var mainOnly: Bool { get { flag("mainOnly", false) } set { defaults.set(newValue, forKey: "mainOnly") } }
     private var sound: Bool { get { flag("sound", false) } set { defaults.set(newValue, forKey: "sound") } }
     /// show the live journey when the Mac locks or sits idle (see LockScreen.swift)
     private var lockScreen: Bool { get { flag("lockScreen", false) } set { defaults.set(newValue, forKey: "lockScreen") } }
@@ -76,13 +81,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // how long since the last keyboard/mouse input: Claude dozes off when you're away
         presenceTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             guard let any = CGEventType(rawValue: ~0) else { return }
-            self?.engine?.world.idleSeconds = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: any)
-            // stay in front of any other wallpaper app's window (checked every few seconds; cheap)
+            let idle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: any)
+            self?.engine?.world.idleSeconds = idle
             guard let self else { return }
+            self.paceFrames(idle: idle)
+            // stay in front of any other wallpaper app's window (checked every few seconds; cheap)
             self.onTopTick += 1
             if self.onTopTick % 3 == 0 { self.keepOnTop() }
         }
         ws.addObserver(self, selector: #selector(spaceChanged), name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
+        power.onChange = { [weak self] low in
+            guard let self, self.batteryPaused != low else { return }
+            self.batteryPaused = low
+            self.applyPause()
+            if low { self.engine?.ambience?.pause() } else if !self.systemPaused { self.engine?.ambience?.resume() }
+        }
+        power.start()
         if lockScreen { registerLockHotKey() }
         enableLoginByDefault()
         // keep the lock screen ours across restarts / macOS resets (checked once, a little after login)
@@ -118,12 +132,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 applySettings(e)
                 e.world.onSighting = { [weak self] key in self?.sightings.record(key) }
                 e.followItinerary()
+                // testing: JOURNEY_START=<place> stays at one place
+                if let i = ProcessInfo.processInfo.environment["JOURNEY_START"].flatMap(Int.init) {
+                    e.journey.scheduled = false; e.journey.stay = ProcessInfo.processInfo.environment["JOURNEY_STAY"].flatMap(Double.init) ?? 1e9; e.journey.force(index: i, travel: nil)
+                }
             }
         }
         guard let engine else { return }
         applyPace(engine)
         applySettings(engine)
-        for screen in NSScreen.screens {
+        let shown = mainOnly ? Array(NSScreen.screens.prefix(1)) : NSScreen.screens
+        for screen in shown {
             let win = WallpaperWindow(contentRect: screen.frame, styleMask: [.borderless], backing: .buffered, defer: false)
             win.setFrame(screen.frame, display: false)
             win.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopWindow)))
@@ -145,6 +164,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         applyPause()
         keepOnTop()
+        coverLevel = []
+        paceFrames(idle: engine.world.idleSeconds, force: true)
     }
 
     /// Other live-wallpaper apps (Wallspace and the like) park a full-screen window at desktop level too, and
@@ -204,6 +225,54 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func rebuild() { buildWindows() }
     @objc private func spaceChanged() { keepOnTop() }
 
+    // MARK: frame rate
+
+    /// Each screen's frame rate adapts to how much it is actually seen, re-checked every two seconds:
+    /// - most of the desktop showing: the chosen rate (60 fps by default)
+    /// - mostly covered by windows: 30 fps; only a sliver showing: 15 fps (fully covered: paused)
+    /// - a screen without the pointer, while you work on another: 30 fps
+    /// - away from the Mac for 2 minutes: 30 fps, for 10 minutes: 20 fps
+    /// - on battery: 30 fps; the Mac running hot: 30 fps, or 15 when critical
+    /// Any input, uncovering the desktop or plugging in brings the full rate back at the next check.
+    private var paceTick = 0
+    private var coverLevel: [Int] = []
+    private func paceFrames(idle: Double, force: Bool = false) {
+        paceTick += 1
+        guard force || paceTick % 2 == 0, !views.isEmpty else { return }
+        var cap = fps
+        if idle > 600 { cap = min(cap, 20) } else if idle > 120 { cap = min(cap, 30) }
+        switch ProcessInfo.processInfo.thermalState {
+        case .critical: cap = min(cap, 15)
+        case .serious: cap = min(cap, 30)
+        default: break
+        }
+        if PowerWatch.state()?.onBattery == true { cap = min(cap, 30) }
+        let shown = DesktopCoverage.visibleFractions(of: windows)
+        let mouse = NSEvent.mouseLocation
+        let multi = windows.count > 1
+        for (i, v) in views.enumerated() {
+            var want = cap
+            let f = i < shown.count ? shown[i] : 1
+            // three levels with a gap between stepping down and back up, so moving a window around
+            // near a threshold doesn't flip the rate back and forth
+            var level = i < coverLevel.count ? coverLevel[i] : 0
+            switch level {
+            case 0: if f < 0.10 { level = 2 } else if f < 0.40 { level = 1 }
+            case 1: if f < 0.10 { level = 2 } else if f > 0.52 { level = 0 }
+            default: if f > 0.52 { level = 0 } else if f > 0.18 { level = 1 }
+            }
+            if i < coverLevel.count { coverLevel[i] = level } else { coverLevel.append(level) }
+            if level == 2 { want = min(want, 15) } else if level == 1 { want = min(want, 30) }
+            if multi, let fr = windows[i].screen?.frame ?? Optional(windows[i].frame), !fr.contains(mouse), idle < 120 {
+                want = min(want, 30)
+            }
+            if JourneyView.logging, v.preferredFramesPerSecond != want {
+                FileHandle.standardError.write("screen \(i): \(want) fps (desktop \(Int(f * 100))% visible)\n".data(using: .utf8)!)
+            }
+            if v.preferredFramesPerSecond != want { v.preferredFramesPerSecond = want }
+        }
+    }
+
     // MARK: pause
 
     @objc private func sysSleep() { systemPaused = true; applyPause(); engine?.ambience?.pause() }
@@ -238,16 +307,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         for (w, v) in zip(windows, views) {
             let visible = w.occlusionState.contains(.visible)
             let paused = userPaused || systemPaused || !visible
-            if v.isPaused != paused { v.isPaused = paused }
-            anyRunning = anyRunning || !paused
+            // low battery: the view draws a few more frames of the current scene, then holds it as a still
+            v.holdStill = batteryPaused && !paused
+            if v.isPaused != paused && !v.holdStill { v.isPaused = paused }
+            if v.holdStill && v.isPaused { v.isPaused = false }   // (it pauses itself once the still is up)
+            anyRunning = anyRunning || !(paused || batteryPaused)
         }
         if !anyRunning { engine?.resume() }
         pauseItem?.title = userPaused ? "Resume Animation" : "Pause Animation"
+        batteryItem?.isHidden = !batteryPaused
     }
 
     // MARK: menu
 
     private var pauseItem: NSMenuItem?
+    private var batteryItem: NSMenuItem?
     private var nowItem: NSMenuItem?
     private var qualityItems: [NSMenuItem] = []
     private var fpsItems: [NSMenuItem] = []
@@ -315,9 +389,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let vi = NSMenuItem(); vi.view = vView; menu.addItem(vi)
         volumeSlider = slider
         let sMenu = NSMenu()
-        for (label, on) in [("Extend the View", true), ("Same View", false)] {
+        for (label, mode) in [("Extend the View", "extend"), ("Same View", "same"), ("Off (Main Screen Only)", "off")] {
             let it = NSMenuItem(title: label, action: #selector(setScreens(_:)), keyEquivalent: "")
-            it.target = self; it.representedObject = on
+            it.target = self; it.representedObject = mode
             sMenu.addItem(it); screenItems.append(it)
         }
         let so = NSMenuItem(title: "Other Screens", action: nil, keyEquivalent: ""); so.submenu = sMenu; menu.addItem(so)
@@ -331,6 +405,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         let pi0 = NSMenuItem(title: "Journey Pace", action: nil, keyEquivalent: ""); pi0.submenu = pMenu; menu.addItem(pi0)
 
+        let bi = NSMenuItem(title: "Paused to save battery · resumes when plugged in", action: nil, keyEquivalent: "")
+        bi.isEnabled = false; bi.isHidden = !batteryPaused; menu.addItem(bi); batteryItem = bi
         let pi = NSMenuItem(title: "Pause Animation", action: #selector(togglePause), keyEquivalent: "p")
         pi.target = self; menu.addItem(pi); pauseItem = pi
 
@@ -422,7 +498,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         volumeSlider?.isEnabled = sound
         volumeSlider?.doubleValue = Double(soundVolume)
         lightItems.forEach { $0.state = ($0.representedObject as? Bool) == followClock ? .on : .off }
-        screenItems.forEach { $0.state = ($0.representedObject as? Bool) == extendScreens ? .on : .off }
+        let screenMode = mainOnly ? "off" : (extendScreens ? "extend" : "same")
+        screenItems.forEach { $0.state = ($0.representedObject as? String) == screenMode ? .on : .off }
         qualityItems.forEach { $0.state = ($0.representedObject as? String) == quality.rawValue ? .on : .off }
         fpsItems.forEach { $0.state = ($0.representedObject as? Int) == fps ? .on : .off }
         paceItems.forEach { $0.state = ($0.representedObject as? Double) == pace ? .on : .off }
@@ -453,7 +530,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     @objc private func toggleSound() { sound.toggle(); if let e = engine { applySettings(e) }; refreshChecks() }
     @objc private func setScreens(_ s: NSMenuItem) {
-        extendScreens = s.representedObject as! Bool
+        let mode = s.representedObject as! String
+        mainOnly = mode == "off"
+        if !mainOnly { extendScreens = mode == "extend" }
         refreshChecks(); buildWindows()
     }
     @objc private func togglePause() { userPaused.toggle(); applyPause() }
@@ -468,7 +547,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     @objc private func setFPS(_ s: NSMenuItem) {
         fps = s.representedObject as! Int
-        refreshChecks(); views.forEach { $0.preferredFramesPerSecond = fps }
+        refreshChecks(); paceFrames(idle: engine?.world.idleSeconds ?? 0, force: true)
     }
     @objc private func toggleLockScreen() {
         let turnOn = !lockScreen
