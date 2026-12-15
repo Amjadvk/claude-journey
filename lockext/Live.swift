@@ -5,6 +5,7 @@ import Metal
 import QuartzCore
 import os
 import CoreGraphics
+import AppKit
 
 private let liveLog = Logger(subsystem: "local.claude.journey.wallpaper", category: "live")
 
@@ -25,6 +26,9 @@ final class LiveRenderer {
     /// with no keyboard or mouse for this long while locked, the lock screen holds still (nobody is
     /// there; an awake external monitor would otherwise draw all night). Any input brings it back.
     static let stillAfter: Double = 120
+    /// a running screen saver animates this long, then holds still too (an awake monitor all night)
+    static let saverStillAfter: Double = 15 * 60
+    private var saverSince: CFTimeInterval = 0
     private var stillIdle = false
     private var stillBattery = false
 
@@ -49,42 +53,49 @@ final class LiveRenderer {
     }
     // ---- visibility: macOS sends no stop message after unlock (live test 4: drew for 40+ min), so we check ourselves.
     // Draw only while (screen locked OR screen saver running) AND the main display is awake.
-    private var saverRunning = false         // from the didstart/didstop notifications
-    /// A screen saver running without a lock shows its own on-screen window.
-    private func saverWindowOnScreen() -> Bool {
-        guard let l = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else { return false }
-        return l.contains { (($0[kCGWindowOwnerName as String] as? String) ?? "").lowercased().contains("screensaver") }
-    }
     private var watchTimer: DispatchSourceTimer?
-    private var observerThread: Thread?
+    private var observing = false
     private func startWatching() {
         guard watchTimer == nil else { return }
-        // screen saver start/stop arrive as distributed notifications; they need a thread with a run loop
-        let th = Thread { [weak self] in
-            let dnc = DistributedNotificationCenter.default()
-            for (name, running) in [("com.apple.screensaver.didstart", true), ("com.apple.screensaver.didstop", false)] {
-                dnc.addObserver(forName: Notification.Name(name), object: nil, queue: nil) { _ in
-                    self?.queue.async { self?.saverRunning = running; liveLog.notice("screen saver running=\(running)"); self?.checkVisible() }
+        // Screen saver start/stop arrive as distributed notifications, delivered on the main run loop
+        // (the extension's XPC main keeps it running). Not on a thread of our own: a run loop with no
+        // sources returns at once, and the old `while true { run(until:) }` spun a whole core forever.
+        if !observing {
+            observing = true
+            DispatchQueue.main.async { [weak self] in
+                let dnc = DistributedNotificationCenter.default()
+                for (name, running) in [("com.apple.screensaver.didstart", true), ("com.apple.screensaver.didstop", false)] {
+                    dnc.addObserver(forName: Notification.Name(name), object: nil, queue: nil) { _ in
+                        self?.queue.async { liveLog.notice("screen saver running=\(running)"); self?.checkVisible() }
+                    }
                 }
             }
-            while true { RunLoop.current.run(until: Date(timeIntervalSinceNow: 60)) }
         }
-        th.name = "screensaver-observer"; th.start(); observerThread = th
         let t = DispatchSource.makeTimerSource(queue: queue)
-        t.schedule(deadline: .now() + 1, repeating: 1)
+        t.schedule(deadline: .now() + 1, repeating: 1, leeway: .milliseconds(200))
         t.setEventHandler { [weak self] in self?.checkVisible() }
         t.resume(); watchTimer = t
+    }
+    /// the screen saver is on while its app runs (the notifications above only make us look sooner)
+    private func saverEngineRunning() -> Bool {
+        !NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.ScreenSaver.Engine").isEmpty
     }
     private func checkVisible() {
         let session = CGSessionCopyCurrentDictionary() as? [String: Any]
         let locked = (session?["CGSSessionScreenIsLocked"] as? Int ?? 0) != 0
         let asleep = CGDisplayIsAsleep(CGMainDisplayID()) != 0
-        let saver = saverRunning || (!locked && saverWindowOnScreen())
-        // nobody at the Mac, or the battery running low: hold the last frame as a still
-        if let any = CGEventType(rawValue: ~0) {
+        let saver = saverEngineRunning()
+        let now = CACurrentMediaTime()
+        if saver { if saverSince == 0 { saverSince = now } } else { saverSince = 0 }
+        // nobody at the Mac: hold the last frame as a still. The lock screen alone does so after two
+        // idle minutes; a screen saver is there to be looked at, so it keeps moving for a while first.
+        if saver {
+            stillIdle = now - saverSince > LiveRenderer.saverStillAfter
+        } else if let any = CGEventType(rawValue: ~0) {
             let idle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: any)
             stillIdle = idle > LiveRenderer.stillAfter
         }
+        // the battery running low: a still too
         if let b = PowerWatch.state(), b.onBattery {
             stillBattery = b.percent <= PowerWatch.threshold || ProcessInfo.processInfo.isLowPowerModeEnabled
         } else { stillBattery = false }

@@ -100,8 +100,21 @@ enum LockScreen {
     /// At launch: if the option is on but macOS (or anything else) put the old screen saver back, take it again.
     static func reapplyIfNeeded() {
         guard available else { return }
-        if isApplied() { register(onlyIfMissing: true); return }
-        do { try enable(); NSLog("LockScreen: re-applied at launch") } catch { NSLog("LockScreen: re-apply failed: \(error)") }
+        if isApplied() {
+            // After an update (or a copy elsewhere being registered) WallpaperAgent keeps a stale record of the
+            // extension and can't launch it ("Invalid bundle record"), falling back to Apple's aerials. So once per
+            // build: register this copy again and restart the agent, which re-reads it.
+            let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
+            let key = "lockAgentBuild"
+            if UserDefaults.standard.string(forKey: key) != build, Bundle.main.bundlePath.hasPrefix("/Applications/") {
+                register()
+                restartAgent()
+                UserDefaults.standard.set(build, forKey: key)
+                NSLog("LockScreen: re-registered for build \(build)")
+            } else { register(onlyIfMissing: true) }
+            return
+        }
+        do { try enable(); UserDefaults.standard.set(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "", forKey: "lockAgentBuild"); NSLog("LockScreen: re-applied at launch") } catch { NSLog("LockScreen: re-apply failed: \(error)") }
     }
 
     // MARK: system tools

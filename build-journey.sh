@@ -96,4 +96,7 @@ rm -f "$ENT"; rm -rf "$TMP"
 # what QStore reads next to the app
 APPDIR="$(dirname "$APP")"
 cp STORE.md CHANGELOG.md "$APPDIR/" 2>/dev/null || true
+# keep this build copy out of LaunchServices: macOS could otherwise bind the lock screen / screen saver
+# to its extension instead of the installed app's (and fail once the copy is rebuilt or removed)
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u "$APP" 2>/dev/null || true
 echo "Built $APP $VERSION ($BUILD), signed: $ID"

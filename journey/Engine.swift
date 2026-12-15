@@ -651,6 +651,10 @@ final class JourneyView: MTKView, MTKViewDelegate {
     /// hold the current scene as a still (low battery): draw a few frames, then pause until cleared
     var holdStill = false { didSet { if holdStill != oldValue { stillFrames = 0 } } }
     private var stillFrames = 0
+    /// frames left to redraw a paused view without moving time (see refreshStill)
+    private var refreshFrames = 0
+    /// pausing (by anyone) ends a redraw in progress, so a later resume runs normally
+    override var isPaused: Bool { didSet { if isPaused { refreshFrames = 0 } } }
     private let targets = RenderTargets()
     static let logging = ProcessInfo.processInfo.environment["MEADOW_LOG"] != nil
     private var statFrames = 0, statGPU = 0.0, statClock = CACurrentMediaTime()
@@ -677,10 +681,22 @@ final class JourneyView: MTKView, MTKViewDelegate {
     override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); updateDrawableSize() }
     override func setFrameSize(_ newSize: NSSize) { super.setFrameSize(newSize); updateDrawableSize() }
 
+    /// A paused view's picture is thrown away while the display sleeps (lid closed), leaving it black on
+    /// wake. This draws the same moment again, a few times while the display comes back, then pauses again.
+    func refreshStill() {
+        guard isPaused, !holdStill else { return }
+        refreshFrames = 3
+        isPaused = false
+    }
     func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
     func draw(in view: MTKView) {
         let now = CACurrentMediaTime()
-        engine.tick(now: now)
+        let refreshing = refreshFrames > 0
+        if refreshing {
+            refreshFrames -= 1
+            if refreshFrames == 0 { isPaused = true }
+            engine.resume()          // time stands still: don't let the shared clock jump on the next tick
+        } else { engine.tick(now: now) }
         guard let drawable = currentDrawable, let cmd = engine.gpu.queue.makeCommandBuffer() else { return }
         engine.render(cmd, target: drawable.texture, targets: targets, screens: screens, primary: primary)
         if JourneyView.logging {

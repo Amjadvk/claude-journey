@@ -16,7 +16,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var views: [JourneyView] = []
     private var engine: Engine?
     private var statusItem: NSStatusItem!
-    private var userPaused = false
+    private var userPaused = ProcessInfo.processInfo.environment["JOURNEY_PAUSED"] != nil   // (testing: start paused)
     private var systemPaused = false
     /// on battery and running low (or in Low Power Mode): the wallpaper holds still until plugged in
     private var batteryPaused = false
@@ -163,6 +163,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             views.append(v)
         }
         applyPause()
+        refreshPaused()
         keepOnTop()
         coverLevel = []
         paceFrames(idle: engine.world.idleSeconds, force: true)
@@ -277,7 +278,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func sysSleep() { systemPaused = true; applyPause(); engine?.ambience?.pause() }
     @objc private func sysWake() {
-        systemPaused = false; applyPause()
+        systemPaused = false; applyPause(); refreshPaused()
         engine?.world.cameBack()
         engine?.ambience?.resume()
         keepOnTop()
@@ -301,6 +302,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
     @objc private func occlusionChanged(_ n: Notification) { applyPause() }
+
+    /// Paused screens lose their picture over display sleep and never draw one when newly built (lid
+    /// closed or opened): draw the paused moment again now and as the displays settle, so it isn't black.
+    private func refreshPaused() {
+        for d in [0.0, 1.0, 3.0] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + d) { [weak self] in
+                guard let self, !self.systemPaused else { return }
+                for v in self.views { v.refreshStill() }
+            }
+        }
+    }
 
     private func applyPause() {
         var anyRunning = false

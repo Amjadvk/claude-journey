@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.3.2
+
+- Fixed the screen saver and lock screen keeping a whole processor core busy (and the fan running) the entire time they were loaded, even when nothing was moving.
+- The screen saver now animates while it's on and holds still after 15 minutes. The lock screen on its own still holds still after two idle minutes.
+- After an update, Clawper makes sure macOS picks up the new lock screen and screen saver. Before, macOS could quietly fall back to Apple's aerial screen saver, which uses a lot of power.
+- Fixed a black screen when you opened the lid (or woke the display) while the animation was paused.
+
 ## 3.3.1
 
 - On battery with 20% or less left (or with Low Power Mode on), the wallpaper holds the current scene as a still until you plug in.
