@@ -654,7 +654,9 @@ final class JourneyView: MTKView, MTKViewDelegate {
     /// frames left to redraw a paused view without moving time (see refreshStill)
     private var refreshFrames = 0
     /// pausing (by anyone) ends a redraw in progress, so a later resume runs normally
-    override var isPaused: Bool { didSet { if isPaused { refreshFrames = 0 } } }
+    /// the state the app asked for (applyPause); a redraw in progress ends in it
+    var shouldPause = false
+    var refreshing: Bool { refreshFrames > 0 }
     private let targets = RenderTargets()
     static let logging = ProcessInfo.processInfo.environment["MEADOW_LOG"] != nil
     private var statFrames = 0, statGPU = 0.0, statClock = CACurrentMediaTime()
@@ -684,7 +686,7 @@ final class JourneyView: MTKView, MTKViewDelegate {
     /// A paused view's picture is thrown away while the display sleeps (lid closed), leaving it black on
     /// wake. This draws the same moment again, a few times while the display comes back, then pauses again.
     func refreshStill() {
-        guard isPaused, !holdStill else { return }
+        guard isPaused, shouldPause, !holdStill, !refreshing else { return }
         refreshFrames = 3
         isPaused = false
     }
@@ -694,7 +696,7 @@ final class JourneyView: MTKView, MTKViewDelegate {
         let refreshing = refreshFrames > 0
         if refreshing {
             refreshFrames -= 1
-            if refreshFrames == 0 { isPaused = true }
+            if refreshFrames == 0 { isPaused = shouldPause }   // whatever was asked for meanwhile
             engine.resume()          // time stands still: don't let the shared clock jump on the next tick
         } else { engine.tick(now: now) }
         guard let drawable = currentDrawable, let cmd = engine.gpu.queue.makeCommandBuffer() else { return }

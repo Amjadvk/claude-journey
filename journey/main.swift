@@ -319,9 +319,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         for (w, v) in zip(windows, views) {
             let visible = w.occlusionState.contains(.visible)
             let paused = userPaused || systemPaused || !visible
+            if JourneyView.logging { FileHandle.standardError.write("applyPause: user=\(userPaused) system=\(systemPaused) visible=\(visible) occlusion=\(w.occlusionState.rawValue) battery=\(batteryPaused) frame=\(w.frame) screen=\(w.screen?.frame ?? .zero)\n".data(using: .utf8)!) }
             // low battery: the view draws a few more frames of the current scene, then holds it as a still
             v.holdStill = batteryPaused && !paused
-            if v.isPaused != paused && !v.holdStill { v.isPaused = paused }
+            v.shouldPause = paused
+            if v.isPaused != paused && !v.holdStill && !v.refreshing { v.isPaused = paused }
             if v.holdStill && v.isPaused { v.isPaused = false }   // (it pauses itself once the still is up)
             anyRunning = anyRunning || !(paused || batteryPaused)
         }

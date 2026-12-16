@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.3.3
+
+- Fixed the wallpaper sometimes freezing right after it started or after a display change (a bug in 3.3.2's paused-screen fix).
+
 ## 3.3.2
 
 - Fixed the screen saver and lock screen keeping a whole processor core busy (and the fan running) the entire time they were loaded, even when nothing was moving.
