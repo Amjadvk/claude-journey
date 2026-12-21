@@ -107,12 +107,28 @@ protocol Stop: AnyObject {
     /// between it and a place lit by the clock fades through black instead when it is daytime.
     var alwaysNight: Bool { get }
     func step(dt: Float)
+    /// The highest frame rate this place asks for: a heavy place with steady motion looks smoother held at
+    /// an even 30 than wavering between 30 and 60.
+    var maxFPS: Int { get }
+    /// On big screens, the share of full resolution this place renders at (then scaled up): a heavy place
+    /// with steady motion is smoother at 60 fps slightly softer than at 30 fps sharp.
+    var bigScreenScale: Double { get }
     func encode(_ e: MTLRenderCommandEncoder, size: V2, phase: Phase)
     /// Chooses this visit's look (camera, weather, what the mascot is doing). Called as the trip here
     /// starts, before the place comes into view.
     func prepare(_ visit: Visit)
+    /// Work drawn into the stop's own textures before the scene pass (in the same command buffer).
+    func prepass(_ cmd: MTLCommandBuffer, size: V2, phase: Phase)
+    /// Temporal anti-aliasing while this place is on screen by itself. Only for a place whose camera holds
+    /// still (moves well under a tenth of a pixel a frame): the history is blended in place, without motion
+    /// vectors, and anything that does move is kept sharp by clamping the history to the new frame.
+    var temporalAA: Bool { get }
 }
 extension Stop {
+    var maxFPS: Int { 120 }
+    var bigScreenScale: Double { 1 }
+    func prepass(_ cmd: MTLCommandBuffer, size: V2, phase: Phase) {}
+    var temporalAA: Bool { false }
     var viewYawLimit: Float { 1.2 }
     var alwaysNight: Bool { false }
     func prepare(_ visit: Visit) {}
@@ -121,6 +137,9 @@ extension Stop {
 /// One stretch of the day's itinerary: arrive at `place` at `start`, set off for the next place at `end`
 /// (wall-clock seconds since local midnight; the trip then takes `travel` seconds).
 struct Leg { let place: Int; let start: Double; let end: Double }
+
+/// Where each place sits in the journey (the order of Engine.stops).
+enum Place { static let meadow = 0, space = 1, deep = 2, rain = 3, aurora = 4, clouds = 5, pond = 6 }
 
 final class Journey {
     let count: Int
@@ -176,7 +195,7 @@ final class Journey {
         let night: (Double) -> Bool = { w in let h = w / 3600; return h < 6.0 || h > 19.0 }
         // every day starts at the polar lake at midnight, and the route steers back there before the next
         // midnight, so the route never cuts when the date changes
-        let home = count > 5 ? 5 : 0
+        let home = count > Place.aurora ? Place.aurora : Place.meadow
         var place = home
         // hops from each place to home (breadth-first over the seamless routes)
         var hops = [Int](repeating: 99, count: count)
@@ -192,7 +211,7 @@ final class Journey {
         var k = 10
         while t < 86400 + stay * 2 && out.count < 5000 {
             var factor = Double(0.55 + 1.3 * r(k)); k += 1
-            if place == 1 || place == 2 { factor *= 0.75 }
+            if place == Place.space || place == Place.deep { factor *= 0.75 }
             var len = max(120, min(stay * 1.9, stay * factor))
             // heading home for midnight: allow for every remaining stay being a long one, and keep them short
             let homeward = t + Double(hops[place] + 1) * (stay * 1.9 + travel) > 86400
@@ -215,8 +234,9 @@ final class Journey {
             let weights: [Float] = opts.map { o in
                 var w: Float = 1
                 if nightOnly[o] { w = nightNow ? 1.6 : 0.2 }               // the polar lake: evenings and nights
-                if o == 6 { w = nightNow ? 0.6 : 1.8 }                      // above the clouds: mostly by day
-                if o == 1 && place == 0 { w = nightNow ? 1.6 : 0.8 }        // straight up into space at night
+                if o == Place.clouds { w = nightNow ? 0.6 : 1.8 }           // above the clouds: mostly by day
+                if o == Place.pond { w = nightNow ? 0.35 : 1.3 }            // the koi pond: mostly by day
+                if o == Place.space && place == Place.meadow { w = nightNow ? 1.6 : 0.8 }   // straight up into space at night
                 if let prev = out.dropLast().last, prev.place == o { w *= 0.5 }
                 return w
             }
@@ -321,6 +341,11 @@ final class RenderTargets {
     var w = 0, h = 0
     var sceneTex: [MTLTexture] = []
     var msaaColor, msaaDepth, b1, b1t, b2, b2t: MTLTexture?
+    // temporal anti-aliasing: two textures taking turns as this frame's result and the next frame's history
+    var taa: [MTLTexture] = []
+    var history: MTLTexture?        // the last result (may be another size after a resolution change)
+    var taaFrame = 0                // picks this frame's sub-pixel offset
+    var taaPlace = -1, taaJumps = -1
 }
 
 final class Engine {
@@ -336,7 +361,24 @@ final class Engine {
     var captionsOn = true
     var ambience: Ambience?
 
-    private let downPSO, blurPSO, compositePSO: MTLRenderPipelineState
+    private let downPSO, blurPSO, compositePSO, taaPSO: MTLRenderPipelineState
+    /// Temporal anti-aliasing settings, tuned on the Meadow at 4K (`--snapshot` with JOURNEY_SNAP_FLICKER measures
+    /// them). JOURNEY_TAA=0 turns it off; the others override: _JITTER the sub-pixel offsets (pixels), _SHARP the
+    /// sharpen after it, _FILTER the new frame's resampling (higher = sharper), _CLIP the history's clip box
+    /// (spreads), _MOTION "start,full,share": how much a neighbourhood's average must change before the new
+    /// frame gets that bigger share (less smear on swaying near grass, a little more crawl there).
+    var temporalAA = ProcessInfo.processInfo.environment["JOURNEY_TAA"] != "0"     // the lock screen turns it off
+    private let taaJitter = Float(ProcessInfo.processInfo.environment["JOURNEY_TAA_JITTER"] ?? "") ?? 0.7
+    private let taaSharp = Float(ProcessInfo.processInfo.environment["JOURNEY_TAA_SHARP"] ?? "") ?? 0.4
+    private let taaFilter = Float(ProcessInfo.processInfo.environment["JOURNEY_TAA_FILTER"] ?? "") ?? 4
+    private let taaClip = Float(ProcessInfo.processInfo.environment["JOURNEY_TAA_CLIP"] ?? "") ?? 1.1
+    private let taaMotion: [Float] = {
+        let v = (ProcessInfo.processInfo.environment["JOURNEY_TAA_MOTION"] ?? "").split(separator: ",").compactMap { Float($0) }
+        return v.count == 3 ? v : [0.3, 1.0, 0.5]
+    }()
+    /// counts clock jumps (a wake, a long stall): the picture's history is stale after one
+    private(set) var clockJumps = 0
+    var grain: Float = 1
     private let mainTargets = RenderTargets()
     private var time: Float = 0
     private var lastNow: CFTimeInterval = 0
@@ -352,12 +394,10 @@ final class Engine {
         stops = [try MeadowStop(gpu: gpu, shared: shared, quality: quality),
                  space,
                  try DeepStop(gpu: gpu, shared: shared, quality: quality),
-                 ProcessInfo.processInfo.environment["JOURNEY_TRAIN"] == "cabin"
-                    ? try TrainCabinStop(gpu: gpu, shared: shared, quality: quality)
-                    : try TrainStop(gpu: gpu, shared: shared, quality: quality),
                  try RainStop(gpu: gpu, shared: shared, quality: quality),
                  try AuroraStop(gpu: gpu, shared: shared, quality: quality),
-                 try CloudsStop(gpu: gpu, shared: shared, quality: quality)]
+                 try CloudsStop(gpu: gpu, shared: shared, quality: quality),
+                 try PondStop(gpu: gpu, shared: shared, quality: quality)]
         if let spec = ProcessInfo.processInfo.environment["JOURNEY_STUDIO"] {
             stops.append(try StudioStop(gpu: gpu, shared: shared, spec: spec))
         }
@@ -366,6 +406,7 @@ final class Engine {
         downPSO = try gpu.pso("fsq_vs", "bloom_down_fs", samples: 1, depth: false)
         blurPSO = try gpu.pso("fsq_vs", "blur_fs", samples: 1, depth: false)
         compositePSO = try gpu.pso("fsq_vs", "composite_fs", format: .bgra8Unorm_srgb, samples: 1, depth: false)
+        taaPSO = try gpu.pso("fsq_vs", "taa_fs", samples: 1, depth: false)
         journey.arriveHandlers.append { [weak self] i in self?.showCaption(i) }
         journey.willVisit = { [weak self] i, leg in self?.prepareVisit(i, leg: leg) }
         world.dayChanged.append { [weak self] in self?.rebuildItinerary(); self?.refreshSpace() }
@@ -481,17 +522,57 @@ final class Engine {
     var currentName: String { stops[journey.index].name }
     var nextName: String { stops[journey.next].name }
 
-    /// Advance to wall-clock `now` (shared by every screen's view, so it only counts once).
-    func tick(now: CFTimeInterval) {
-        if lastNow == 0 { lastNow = now; return }
-        let dt = min(now - lastNow, 0.1)
-        if dt <= 0 { return }
-        lastNow = now
+    /// Advance to wall-clock `now` (shared by every screen's view, so it only counts once). Each frame drawn
+    /// moves time by exactly one frame of the view's rate, because each one is shown for exactly one frame
+    /// (the views present with a minimum duration). The moment a frame starts drawing is no guide: when the
+    /// GPU queue is full, draws arrive bunched (one 33 ms late, the next right after it) while the screen still
+    /// changes every 16.7 ms, and timing by them makes the picture stand still for a frame, then jump two.
+    /// Slow drift against the real clock is trimmed by under 1% a frame (invisible); only a real stall, more
+    /// than two frames behind, catches up in bigger steps.
+    func tick(now: CFTimeInterval, interval: Double) {
+        if lastNow == 0 { lastNow = now; lastDraw = now; cadence = 1; clockJumps += 1; return }   // first frame, or resumed
+        let raw = now - lastNow
+        if raw > 0.25 { lastNow = now; lastDraw = now; clockJumps += 1; step(min(raw, 0.1)); return }   // a long stall (or a wake)
+        // how many screen frames each drawn frame stays up, on average (1 while the GPU keeps up)
+        cadence += (min(4, max(0.5, (now - lastDraw) / interval)) - cadence) * 0.1
+        lastDraw = now
+        var n = max(1, cadence.rounded())
+        let lag = raw / interval - n               // how far the picture's time trails the clock, in frames
+        if lag > 1.5 { n += (lag - 0.5).rounded(.down) }      // a frame really was missed: catch up
+        else if lag < -0.7 { if n <= 1 { return }; n -= 1 }   // ahead of the clock: hold back
+        let dt = interval * n * (1 + min(0.008, max(-0.008, lag * 0.01)))
+        lastNow += dt
         step(dt)
+    }
+    private var lastDraw: CFTimeInterval = 0, cadence = 1.0
+    /// The highest frame rate any place on screen asks for.
+    var maxFPS: Int {
+        var r = stops[journey.index].maxFPS
+        if journey.travelP != nil { r = min(r, stops[journey.next].maxFPS) }
+        return r
     }
     func resume() { lastNow = 0 }
 
+    /// With two screens, one view keeps the shared clock and the others only draw. If each moved it by its own
+    /// frame interval, a 30 fps screen (or a second screen out of step with the first) would round the clock a
+    /// frame ahead, and the other screen would show the same moment twice, then jump.
+    private var clockOwner: ObjectIdentifier?
+    private var ownerSeen: CFTimeInterval = 0
+    func tick(by who: ObjectIdentifier, now: CFTimeInterval, interval: Double) {
+        if let o = clockOwner, o != who, now - ownerSeen < 0.25 { return }   // another screen keeps time
+        clockOwner = who; ownerSeen = now
+        tick(now: now, interval: interval)
+    }
+    /// Gives the clock to the fastest screen that is drawing (the app picks it when frame rates change).
+    func handClock(to who: ObjectIdentifier?) {
+        guard who != clockOwner else { return }
+        clockOwner = who; ownerSeen = CACurrentMediaTime()
+    }
+
+    /// total animation time stepped so far (the pacing log compares it with when frames reach the screen)
+    private(set) var simTime: Double = 0
     func step(_ dt: Double) {
+        simTime += dt
         journey.wall = world.wallClock
         if !frozen { journey.advance(dt) }
         let f = Float(dt)
@@ -555,7 +636,38 @@ final class Engine {
         T.b2t = gpu.tex(tw / 12, th / 12, GPU.hdr, [.renderTarget, .shaderRead], .private)
     }
 
-    private func scenePass(_ cmd: MTLCommandBuffer, _ T: RenderTargets, _ stop: Stop, _ phase: Phase, into tex: MTLTexture) {
+    /// Temporal anti-aliasing: this frame (drawn with a sub-pixel offset) is blended into the running history,
+    /// so detail finer than a pixel (far grass, leaves, thin edges) settles instead of crawling as it sways.
+    /// Returns the texture to show in place of the scene.
+    private func temporalPass(_ cmd: MTLCommandBuffer, _ T: RenderTargets, jitter: V2, rate: Double) -> MTLTexture {
+        if T.taa.first.map({ $0.width != T.w || $0.height != T.h }) ?? true {
+            // keep the old history: it is sampled by position, so a resolution step doesn't restart it
+            T.taa = (0..<2).map { _ in gpu.tex(T.w, T.h, GPU.hdr, [.renderTarget, .shaderRead], .private) }
+        }
+        let fresh = T.history == nil || T.taaPlace != journey.index || T.taaJumps != clockJumps
+        let out = T.history === T.taa[0] ? T.taa[1] : T.taa[0]
+        // the share of each new frame: about 10% at 60 fps (the last ~10 frames, a sixth of a second), the same
+        // time span at other rates
+        let a = fresh ? 1 : Float(1 - pow(0.9, 60 / max(rate, 15)))
+        // jitter in scene pixels, x right and y down (clip space is y up)
+        let px = V2(jitter.x * Float(T.w) * 0.5, -jitter.y * Float(T.h) * 0.5)
+        fullscreen(cmd, out, taaPSO, [T.sceneTex[0], fresh ? T.sceneTex[0] : T.history],
+                   PostU(a: V4(px.x, px.y, a, taaFilter), b: V4(taaClip, taaMotion[0], taaMotion[1], taaMotion[2])))
+        T.history = out
+        T.taaPlace = journey.index
+        T.taaJumps = clockJumps
+        return out
+    }
+
+    /// Halton (2, 3): sub-pixel offsets that cover the pixel evenly over any run of frames.
+    private static func halton(_ i: Int, _ b: Int) -> Float {
+        var f: Float = 1, r: Float = 0, n = i
+        while n > 0 { f /= Float(b); r += f * Float(n % b); n /= b }
+        return r
+    }
+
+    private func scenePass(_ cmd: MTLCommandBuffer, _ T: RenderTargets, _ stop: Stop, _ phase: Phase, into tex: MTLTexture,
+                           jitter: V2 = V2(0, 0)) {
         let rp = MTLRenderPassDescriptor()
         rp.colorAttachments[0].texture = T.msaaColor
         rp.colorAttachments[0].resolveTexture = tex
@@ -566,9 +678,12 @@ final class Engine {
         rp.depthAttachment.loadAction = .clear
         rp.depthAttachment.clearDepth = 1
         rp.depthAttachment.storeAction = .dontCare
-        guard let e = cmd.makeRenderCommandEncoder(descriptor: rp) else { return }
         CamView.yawLimit = stop.viewYawLimit
+        stop.prepass(cmd, size: V2(Float(T.w), Float(T.h)), phase: phase)   // unjittered: the clouds keep their own history
+        guard let e = cmd.makeRenderCommandEncoder(descriptor: rp) else { return }
+        CamView.jitter = jitter
         stop.encode(e, size: V2(Float(T.w), Float(T.h)), phase: phase)
+        CamView.jitter = V2(0, 0)
         e.endEncoding()
     }
 
@@ -589,7 +704,7 @@ final class Engine {
     /// Draws one frame for one screen. `screens` is that screen's offset from the main screen
     /// (in screen widths/heights); `primary` screens also show captions.
     func render(_ cmd: MTLCommandBuffer, target: MTLTexture, targets: RenderTargets? = nil,
-                screens: V2 = V2(0, 0), primary: Bool = true) {
+                screens: V2 = V2(0, 0), primary: Bool = true, scale: Double = 1, rate: Double = 60) {
         let T = targets ?? mainTargets
         CamView.screensX = screens.x
         CamView.screensY = screens.y
@@ -601,8 +716,14 @@ final class Engine {
         if let p = P, !fadingTrip { m = smooth(0.5, 0.82, p) }
         // While two places render at once, big targets (High quality at 4K) drop to ~78% resolution
         // so the crossfade keeps 60 fps; post-processing samples by UV, so this is invisible in motion.
-        let both = m > 0 && m < 1 && target.width * target.height > 3_000_000
-        let s = both ? 0.72 : 1.0
+        let big = target.width * target.height > 3_000_000
+        let both = m > 0 && m < 1 && big
+        var s = both ? 0.72 : 1.0
+        if big {
+            s = min(s, stops[journey.index].bigScreenScale)
+            if P != nil { s = min(s, stops[journey.next].bigScreenScale) }
+        }
+        s = min(s, scale)               // the screen's dynamic resolution (JourneyView.governResolution)
         ensureTargets(T, Int((Double(target.width) * s).rounded()), Int((Double(target.height) * s).rounded()))
         if let p = P {
             if fadingTrip {
@@ -618,12 +739,28 @@ final class Engine {
                 if m < 1 { scenePass(cmd, T, stops[journey.index], .leaving(clamp01(p / 0.82)), into: T.sceneTex[0]) }
                 if m > 0 { scenePass(cmd, T, stops[journey.next], .arriving(clamp01((p - 0.5) / 0.5)), into: T.sceneTex[1]) }
             }
+        }
+        var scene = T.sceneTex[0]
+        var sharpen: Float = s < 0.97 ? Float(min(0.5, (1 - s) * 1.4)) : 0
+        if P == nil {
+            if temporalAA && stops[journey.index].temporalAA {
+                T.taaFrame += 1
+                let i = T.taaFrame % 8 + 1
+                let j = V2(Self.halton(i, 2) - 0.5, Self.halton(i, 3) - 0.5) * taaJitter
+                let jitter = V2(j.x * 2 / Float(T.w), j.y * 2 / Float(T.h))
+                scenePass(cmd, T, stops[journey.index], .idle, into: T.sceneTex[0], jitter: jitter)
+                scene = temporalPass(cmd, T, jitter: jitter, rate: rate)
+                sharpen = max(sharpen, taaSharp)
+            } else {
+                scenePass(cmd, T, stops[journey.index], .idle, into: T.sceneTex[0])
+                T.history = nil; T.taa = []
+            }
         } else {
-            scenePass(cmd, T, stops[journey.index], .idle, into: T.sceneTex[0])
+            T.history = nil; T.taa = []     // a trip: the history would be of the wrong picture (and it's 2 × 66 MB at 4K)
         }
         guard let b1 = T.b1, let b1t = T.b1t, let b2 = T.b2, let b2t = T.b2t else { return }
         let fw = Float(T.w), fh = Float(T.h)
-        fullscreen(cmd, b1, downPSO, [T.sceneTex[0], T.sceneTex[1]], PostU(a: V4(1 / fw, 1 / fh, m, 1.0)))
+        fullscreen(cmd, b1, downPSO, [scene, T.sceneTex[1]], PostU(a: V4(1 / fw, 1 / fh, m, 1.0)))
         let q = V2(Float(b1.width), Float(b1.height))
         fullscreen(cmd, b1t, blurPSO, [b1], PostU(a: V4(1 / q.x, 0, 0, 0)))
         fullscreen(cmd, b1, blurPSO, [b1t], PostU(a: V4(0, 1 / q.y, 0, 0)))
@@ -636,8 +773,8 @@ final class Engine {
         let chH: Float = 0.042
         let chW = chH * captionAspect * Float(target.height) / Float(target.width)
         let rect = V4(0.045, 0.93 - chH, chW, chH)
-        fullscreen(cmd, target, compositePSO, [T.sceneTex[0], T.sceneTex[1], b1, b2, captionTex ?? T.sceneTex[0]],
-                   PostU(a: V4(m, exposure, time, bloom), b: V4(fade, ca, 0, 0), c: rect))
+        fullscreen(cmd, target, compositePSO, [scene, T.sceneTex[1], b1, b2, captionTex ?? T.sceneTex[0]],
+                   PostU(a: V4(m, exposure, time, bloom), b: V4(fade, ca, sharpen, grain), c: rect))
     }
 }
 
@@ -657,9 +794,46 @@ final class JourneyView: MTKView, MTKViewDelegate {
     /// the state the app asked for (applyPause); a redraw in progress ends in it
     var shouldPause = false
     var refreshing: Bool { refreshFrames > 0 }
+    /// recent GPU time per frame (a running average), so the frame-rate policy knows what this screen can hold
+    var gpuAverage: Double { gpuLock.lock(); defer { gpuLock.unlock() }; return gpuEMA }
+    private let gpuLock = NSLock()
+    private var gpuEMA = 0.0
+    /// Dynamic resolution: the share of this screen's resolution the scene is drawn at. When the GPU can't
+    /// finish a frame in time (a heavy Meadow at 4K), it draws a little smaller rather than miss refreshes,
+    /// which shows as a stall and a jump; when there's room again it creeps back up. Consoles do the same.
+    private(set) var dynScale = 1.0
+    private var scaleCheck = 0
+    private func governResolution() {
+        scaleCheck += 1
+        let fps = max(preferredFramesPerSecond, 1)
+        let budget = 1.0 / Double(fps)
+        // above 60, keep the picture near full size: if that can't hold the rate, the app falls back to 60
+        let floor = fps > 60 ? 0.8 : 0.5
+        let g = gpuAverage
+        guard g > 0, scaleCheck >= 30 else { return }
+        if (g > budget * 0.88 && dynScale > floor) || dynScale < floor {
+            // the cost follows the pixel count: aim for about three quarters of the frame, in 5% steps
+            let k = (budget * 0.75 / g).squareRoot()
+            let was = dynScale
+            dynScale = max(floor, ((dynScale * min(k, 0.95)) * 20).rounded(.down) / 20)
+            scaleCheck = 0
+            if JourneyView.logging, dynScale != was { FileHandle.standardError.write(String(format: "res %.0f%% -> %.0f%% (GPU %.1f ms, %d fps, view %x) at %.1f\n", was * 100, dynScale * 100, g * 1000, fps, UInt(bitPattern: ObjectIdentifier(self).hashValue) & 0xffff, CACurrentMediaTime()).data(using: .utf8)!) }
+        } else if dynScale < 1 && scaleCheck >= fps * 10 {
+            // ten seconds with room to spare before going back up a step
+            let up = min(1, dynScale + 0.05)
+            if g * (up / dynScale) * (up / dynScale) < budget * 0.75 {
+                if JourneyView.logging { FileHandle.standardError.write(String(format: "res %.0f%% -> %.0f%% (GPU %.1f ms) at %.1f\n", dynScale * 100, up * 100, g * 1000, CACurrentMediaTime()).data(using: .utf8)!) }
+                dynScale = up
+            }
+            scaleCheck = 0
+        }
+    }
     private let targets = RenderTargets()
     static let logging = ProcessInfo.processInfo.environment["MEADOW_LOG"] != nil
     private var statFrames = 0, statGPU = 0.0, statClock = CACurrentMediaTime()
+    private var statLast = 0.0, statLate = 0, statWorst = 0.0
+    private var shownLast = 0.0, shownLate = 0, shownWorst = 0.0, shownHist: [Int: Int] = [:]
+    private var simLast = 0.0, judder: [String: Int] = [:]
 
     init(frame: CGRect, engine: Engine, fps: Int) {
         self.engine = engine
@@ -698,23 +872,84 @@ final class JourneyView: MTKView, MTKViewDelegate {
             refreshFrames -= 1
             if refreshFrames == 0 { isPaused = shouldPause }   // whatever was asked for meanwhile
             engine.resume()          // time stands still: don't let the shared clock jump on the next tick
-        } else { engine.tick(now: now) }
+        } else {
+            engine.tick(by: ObjectIdentifier(self), now: now, interval: 1.0 / Double(max(preferredFramesPerSecond, 1)))
+            governResolution()
+        }
+        let tStep = CACurrentMediaTime()
         guard let drawable = currentDrawable, let cmd = engine.gpu.queue.makeCommandBuffer() else { return }
-        engine.render(cmd, target: drawable.texture, targets: targets, screens: screens, primary: primary)
+        let tDrawable = CACurrentMediaTime()
+        engine.render(cmd, target: drawable.texture, targets: targets, screens: screens, primary: primary, scale: dynScale,
+                      rate: Double(max(preferredFramesPerSecond, 1)))
         if JourneyView.logging {
+            let tEnd = CACurrentMediaTime()
+            if (tStep - now) + (tEnd - tDrawable) > 0.008 || (statLast > 0 && now - statLast > 0.03) {
+                FileHandle.standardError.write(String(format: "slow frame: since last draw %.1f ms, step %.1f, drawable wait %.1f, encode %.1f\n",
+                    (now - statLast) * 1000, (tStep - now) * 1000, (tDrawable - tStep) * 1000, (tEnd - tDrawable) * 1000).data(using: .utf8)!)
+            }
+        }
+        cmd.addCompletedHandler { [weak self] c in
+            let g = c.gpuEndTime - c.gpuStartTime
+            guard g > 0, g < 0.5, let self else { return }
+            self.gpuLock.lock()
+            self.gpuEMA = self.gpuEMA == 0 ? g : self.gpuEMA * 0.93 + g * 0.07
+            self.gpuLock.unlock()
+        }
+        if JourneyView.logging {
+            // pacing: frames that came more than half an interval late
+            let want = 1.0 / Double(max(preferredFramesPerSecond, 1))
+            if statLast > 0, !refreshing {
+                let gap = now - statLast
+                if gap > want * 1.5 { statLate += 1 }
+                statWorst = max(statWorst, gap)
+            }
+            statLast = now
             cmd.addCompletedHandler { [weak self] c in
                 let gpu = c.gpuEndTime - c.gpuStartTime
                 DispatchQueue.main.async { self?.statFrames += 1; self?.statGPU += gpu }
             }
             if now - statClock > 5 {
                 let n = max(statFrames, 1)
-                let msg = String(format: "frames %d in 5s, avg GPU %.2f ms, drawable %dx%d, at %@\n",
-                                 statFrames, statGPU / Double(n) * 1000, Int(drawableSize.width), Int(drawableSize.height), engine.currentName)
+                let msg = String(format: "frames %d in 5s, avg GPU %.2f ms, late %d (shown late %d, worst shown gap %.1f ms), %d fps, drawable %dx%d, res %.0f%%, at %@\n",
+                                 statFrames, statGPU / Double(n) * 1000, statLate, shownLate, shownWorst * 1000, preferredFramesPerSecond,
+                                 Int(drawableSize.width), Int(drawableSize.height), dynScale * 100, engine.currentName)
+                statLate = 0; statWorst = 0; shownLate = 0; shownWorst = 0
                 FileHandle.standardError.write(msg.data(using: .utf8)!)
+                let h = shownHist.sorted { $0.key < $1.key }.map { "\($0.key)ms x\($0.value)" }.joined(separator: " ")
+                FileHandle.standardError.write("  shown gaps: \(h)\n".data(using: .utf8)!)
+                let j = judder.sorted { $0.value > $1.value }.map { "moved \($0.key) x\($0.value)" }.joined(separator: ", ")
+                FileHandle.standardError.write("  moved/held frames: \(j)\n".data(using: .utf8)!)
+                shownHist = [:]; judder = [:]
                 statFrames = 0; statGPU = 0; statClock = now
             }
         }
-        cmd.present(drawable)
+        if JourneyView.logging {
+            // what actually reached the screen: gaps between presented frames
+            let want = 1.0 / Double(max(preferredFramesPerSecond, 1))
+            let sim = engine.simTime
+            drawable.addPresentedHandler { [weak self] d in
+                let at = d.presentedTime
+                guard at > 0 else { return }
+                DispatchQueue.main.async {
+                    guard let self else { return }
+                    if self.shownLast > 0 {
+                        let gap = at - self.shownLast
+                        if gap > want * 1.5 { self.shownLate += 1 }
+                        self.shownWorst = max(self.shownWorst, gap)
+                        self.shownHist[Int((gap * 1000).rounded()), default: 0] += 1
+                        // judder: how far the picture moved (in frames) against how long the last one was up
+                        let moved = (sim - self.simLast) / want, held = gap / want
+                        self.judder[String(format: "%.0f/%.0f", moved, held), default: 0] += 1
+                    }
+                    self.shownLast = at; self.simLast = sim
+                }
+            }
+        }
+        // Even pacing: each frame stays on screen for at least one frame interval. Presenting as soon as the
+        // GPU finishes lets a frame land a refresh early or late (17 or 50 ms instead of 33 at 30 fps on a
+        // 60 Hz screen), and that uneven rhythm is what makes steady motion look choppy.
+        let minShow = 1.0 / Double(max(preferredFramesPerSecond, 1)) * 0.9
+        cmd.present(drawable, afterMinimumDuration: minShow)
         cmd.commit()
         if holdStill {
             stillFrames += 1
@@ -744,16 +979,56 @@ func renderSnapshot(stop: Int, travel: Double?, seconds: Float, width: Int, heig
     while acc < seconds { engine.step(1.0 / 30); acc += 1.0 / 30 }
     let target = engine.gpu.tex(width, height, .bgra8Unorm_srgb, [.renderTarget, .shaderRead], .shared)
     var times: [Double] = []
-    for i in 0..<10 {
+    // JOURNEY_SNAP_FRAMES: render more frames before the picture is taken (to see settled, interleaved effects)
+    let frames = max(4, Int(ProcessInfo.processInfo.environment["JOURNEY_SNAP_FRAMES"] ?? "") ?? 10)
+    // JOURNEY_SNAP_FLICKER=x,y,w,h (fractions of the picture): measure how much that area flickers over the last
+    // 30 frames (film grain off): the change between frames, and the part of it that isn't steady motion
+    // (each frame against the average of its neighbours: crawling detail scores high, smooth sway low)
+    let fl = ProcessInfo.processInfo.environment["JOURNEY_SNAP_FLICKER"]?.split(separator: ",").compactMap { Double($0) }
+    var lumas: [[Float]] = []
+    var d1 = 0.0, d2 = 0.0, nd1 = 0, nd2 = 0
+    if fl != nil { engine.grain = 0 }
+    for i in 0..<frames {
         let cmd = engine.gpu.queue.makeCommandBuffer()!
-        engine.render(cmd, target: target, screens: screens)
+        // JOURNEY_RES2: switch to this resolution halfway (timing a resolution step), printing each frame's times
+        let res2 = ProcessInfo.processInfo.environment["JOURNEY_RES2"].flatMap(Double.init)
+        let res = res2 != nil && i >= frames / 2 ? res2! : ProcessInfo.processInfo.environment["JOURNEY_RES"].flatMap(Double.init) ?? 1
+        let t0 = CACurrentMediaTime()
+        engine.render(cmd, target: target, screens: screens, scale: res)
+        let t1 = CACurrentMediaTime()
         cmd.commit(); cmd.waitUntilCompleted()
+        if res2 != nil && abs(i - frames / 2) <= 3 {
+            print(String(format: "frame %d res %.2f: encode %.1f ms, GPU %.1f ms, wall %.1f ms", i, res, (t1 - t0) * 1000,
+                         (cmd.gpuEndTime - cmd.gpuStartTime) * 1000, (CACurrentMediaTime() - t0) * 1000))
+        }
         if let err = cmd.error { print("GPU error:", err); return false }
+        if let f = fl, f.count == 4, i >= frames - 30 {
+            let x0 = Int(f[0] * Double(width)), y0 = Int(f[1] * Double(height))
+            let cw = Int(f[2] * Double(width)), ch = Int(f[3] * Double(height))
+            var px = [UInt8](repeating: 0, count: cw * ch * 4)
+            target.getBytes(&px, bytesPerRow: cw * 4, from: MTLRegionMake2D(x0, y0, cw, ch), mipmapLevel: 0)
+            var l = [Float](repeating: 0, count: cw * ch)
+            for k in 0..<(cw * ch) { l[k] = 0.0722 * Float(px[k * 4]) + 0.7152 * Float(px[k * 4 + 1]) + 0.2126 * Float(px[k * 4 + 2]) }
+            lumas.append(l)
+            if lumas.count >= 2 {
+                let a = lumas[lumas.count - 2]
+                for k in 0..<l.count { d1 += Double(abs(l[k] - a[k])) }
+                nd1 += l.count
+            }
+            if lumas.count >= 3 {
+                let a = lumas[lumas.count - 3], b = lumas[lumas.count - 2]
+                for k in 0..<l.count { d2 += Double(abs(b[k] - (a[k] + l[k]) * 0.5)) }
+                nd2 += l.count
+                lumas.removeFirst()
+            }
+        }
         if i >= 3 { times.append(cmd.gpuEndTime - cmd.gpuStartTime) }
-        if i < 9 { engine.step(1.0 / 60) }
+        if i >= 3 && frames > 10 && i < frames - 10 { times.removeLast() }   // time only the last frames
+        if i < frames - 1 && ProcessInfo.processInfo.environment["JOURNEY_SNAP_STILL"] == nil { engine.step(1.0 / 60) }
     }
     print(String(format: "%@ %dx%d %@: GPU avg %.2f ms, max %.2f ms", engine.currentName, width, height, quality.rawValue,
                  times.reduce(0, +) / Double(times.count) * 1000, (times.max() ?? 0) * 1000))
+    if nd2 > 0 { print(String(format: "flicker: change %.3f, unsteady %.3f (of 255)", d1 / Double(nd1), d2 / Double(nd2))) }
     var bytes = [UInt8](repeating: 0, count: width * height * 4)
     target.getBytes(&bytes, bytesPerRow: width * 4, from: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0)
     let cs = CGColorSpace(name: CGColorSpace.sRGB)!

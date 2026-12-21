@@ -84,10 +84,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let idle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: any)
             self?.engine?.world.idleSeconds = idle
             guard let self else { return }
+            let t0 = CACurrentMediaTime()
             self.paceFrames(idle: idle)
+            let t1 = CACurrentMediaTime()
             // stay in front of any other wallpaper app's window (checked every few seconds; cheap)
             self.onTopTick += 1
             if self.onTopTick % 3 == 0 { self.keepOnTop() }
+            let t2 = CACurrentMediaTime()
+            if JourneyView.logging, t2 - t0 > 0.004 {
+                FileHandle.standardError.write(String(format: "slow tick: pace %.1f ms, on top %.1f ms\n", (t1 - t0) * 1000, (t2 - t1) * 1000).data(using: .utf8)!)
+            }
         }
         ws.addObserver(self, selector: #selector(spaceChanged), name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
         power.onChange = { [weak self] low in
@@ -117,10 +123,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func buildWindows() {
+        if JourneyView.logging { FileHandle.standardError.write("buildWindows at \(CACurrentMediaTime())\n".data(using: .utf8)!) }
         windows.forEach { NotificationCenter.default.removeObserver(self, name: NSWindow.didChangeOcclusionStateNotification, object: $0); $0.orderOut(nil) }
         windows.removeAll(); views.removeAll()
         guard let dev = MTLCreateSystemDefaultDevice() else { return }
         if engine == nil || engine!.quality != quality {
+            if defaults.integer(forKey: "placeOrder") < 2 {
+                // 3.4.0 took the Train (place 3) out: places after it moved down one
+                let old = defaults.integer(forKey: "place")
+                if old >= 4 { defaults.set(old - 1, forKey: "place") }
+                defaults.set(2, forKey: "placeOrder")
+            }
             let keep = engine?.journey.index ?? defaults.integer(forKey: "place")
             do { engine = try Engine(device: dev, quality: quality) } catch { NSLog("Journey: \(error)"); return }
             engine?.journey.force(index: keep, travel: nil)
@@ -165,7 +178,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         applyPause()
         refreshPaused()
         keepOnTop()
-        coverLevel = []
+        coverLevel = []; slowChecks = []; tooHeavy = [:]; paceWhy = [:]
         paceFrames(idle: engine.world.idleSeconds, force: true)
     }
 
@@ -173,15 +186,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// whichever app starts last after a restart ends up in front. This keeps ours the front-most wallpaper:
     /// it matches the level of any such window (never reaching the desktop icons) and re-orders to the front.
     /// Only windows that cover most of a screen count, so desktop widgets and icons are left alone.
+    private var onTopBusy = false
     private func keepOnTop() {
-        guard !windows.isEmpty,
-              let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] else { return }
+        guard !windows.isEmpty, !onTopBusy else { return }
+        onTopBusy = true
+        let minArea = (NSScreen.screens.map { $0.frame.width * $0.frame.height }.min() ?? 0) * 0.5
+        let bundleID = Bundle.main.bundleIdentifier ?? ""
+        // listing every window takes a few milliseconds: do it off the main thread so no frame waits on it
+        coverageQueue.async { [weak self] in
+            let found = Self.desktopRivals(minArea: minArea, bundleID: bundleID)
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.onTopBusy = false
+                guard let (level, covered) = found, !self.windows.isEmpty else { return }
+                var raise = covered
+                for w in self.windows where w.level.rawValue != level { w.level = NSWindow.Level(rawValue: level); raise = true }
+                if raise { self.windows.forEach { $0.orderFrontRegardless() } }
+            }
+        }
+    }
+    /// The level our windows should sit at (the highest of any rival wallpaper window), and whether a rival
+    /// at that level is in front of ours.
+    private nonisolated static func desktopRivals(minArea: CGFloat, bundleID: String) -> (Int, Bool)? {
+        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] else { return nil }
         let base = Int(CGWindowLevelForKey(.desktopWindow)), cap = Int(CGWindowLevelForKey(.desktopIconWindow)) - 1
         let me = Int(getpid())
         // a second copy of this app (another install, or a test copy) is not a rival: never fight it
-        let twins = Set(NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "")
-                            .map { Int($0.processIdentifier) })
-        let minArea = (NSScreen.screens.map { $0.frame.width * $0.frame.height }.min() ?? 0) * 0.5
+        let twins = Set(NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).map { Int($0.processIdentifier) })
         var level = base
         var rivals: [(index: Int, layer: Int)] = []
         var ourLast = -1
@@ -195,11 +226,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             rivals.append((i, layer))
             level = max(level, layer)
         }
-        var raise = false
-        for w in windows where w.level.rawValue != level { w.level = NSWindow.Level(rawValue: level); raise = true }
         // the list runs front to back: a rival at our level listed before one of ours is covering it
-        if rivals.contains(where: { $0.layer == level && $0.index < ourLast }) { raise = true }
-        if raise { windows.forEach { $0.orderFrontRegardless() } }
+        return (level, rivals.contains(where: { $0.layer == level && $0.index < ourLast }))
     }
 
     /// One screen's view of the shared journey (desktop windows and the lock-screen overlay both use this).
@@ -228,50 +256,104 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     // MARK: frame rate
 
-    /// Each screen's frame rate adapts to how much it is actually seen, re-checked every two seconds:
-    /// - most of the desktop showing: the chosen rate (60 fps by default)
-    /// - mostly covered by windows: 30 fps; only a sliver showing: 15 fps (fully covered: paused)
+    /// Each screen's frame rate follows how much of it you can see, re-checked every second:
+    /// - at least about a third of the desktop showing: the chosen rate (60 fps by default; up to 120 on a
+    ///   ProMotion screen, never above what the screen can show)
+    /// - mostly covered by windows: 30 fps; only a sliver showing: 20 fps (fully covered: paused)
     /// - a screen without the pointer, while you work on another: 30 fps
-    /// - away from the Mac for 2 minutes: 30 fps, for 10 minutes: 20 fps
-    /// - on battery: 30 fps; the Mac running hot: 30 fps, or 15 when critical
-    /// Any input, uncovering the desktop or plugging in brings the full rate back at the next check.
-    private var paceTick = 0
+    /// - on battery: 30 fps (20 after ten idle minutes); the Mac running hot: 30 fps, or 15 when critical
+    /// - plugged in, nobody at the Mac for half an hour: 30 fps. Watching the wallpaper isn't input, so
+    ///   shorter idle times keep the full rate.
+    /// Uncovering the desktop brings the full rate back at the next check; slowing down waits for two checks in
+    /// a row, so a window passing over doesn't make it stutter. Above 60 fps, a screen drops back to 60 while
+    /// the place it shows can't be drawn in time (the Meadow at Best quality, say).
+    private static let fullRateTest = ProcessInfo.processInfo.environment["JOURNEY_FULL_RATE"] != nil
     private var coverLevel: [Int] = []
+    private var slowChecks: [Int] = []
+    private var tooHeavy: [Int: Set<Int>] = [:]      // screen → places (and trips) that couldn't hold its fast rate
+    private var paceWhy: [Int: String] = [:]
+    private let coverageQueue = DispatchQueue(label: "clawper.coverage", qos: .utility)
+    private var coverageBusy = false
     private func paceFrames(idle: Double, force: Bool = false) {
-        paceTick += 1
-        guard force || paceTick % 2 == 0, !views.isEmpty else { return }
-        var cap = fps
-        if idle > 600 { cap = min(cap, 20) } else if idle > 120 { cap = min(cap, 30) }
+        guard !views.isEmpty, !coverageBusy || force else { return }
+        coverageBusy = true
+        let frames = windows.map(\.frame), mainH = NSScreen.screens.first?.frame.height ?? 0, count = windows.count
+        coverageQueue.async { [weak self] in
+            let shown = DesktopCoverage.visibleFractions(frames: frames, mainHeight: mainH)
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.coverageBusy = false
+                guard self.windows.count == count else { return }     // screens changed meanwhile
+                self.applyPace(shown: shown, idle: idle, force: force)
+            }
+        }
+    }
+    private func applyPace(shown: [Double], idle: Double, force: Bool) {
+        guard !views.isEmpty else { return }
+        var cap = fps, why = "chosen rate"
+        func limit(_ v: Int, _ r: String) { if v < cap { cap = v; why = r } }
+        let onBattery = PowerWatch.state()?.onBattery == true
+        if onBattery { limit(30, "battery"); if idle > 600 && !Self.fullRateTest { limit(20, "battery, idle") } }
+        else if idle > 1800 && !Self.fullRateTest { limit(30, "idle half an hour") }
         switch ProcessInfo.processInfo.thermalState {
-        case .critical: cap = min(cap, 15)
-        case .serious: cap = min(cap, 30)
+        case .critical: limit(15, "running very hot")
+        case .serious: limit(30, "running hot")
         default: break
         }
-        if PowerWatch.state()?.onBattery == true { cap = min(cap, 30) }
-        let shown = DesktopCoverage.visibleFractions(of: windows)
+        if let e = engine { limit(e.maxFPS, "place") }
         let mouse = NSEvent.mouseLocation
         let multi = windows.count > 1
+        // the place on screen, or both ends of a trip (a trip is heavier: two places drawn at once)
+        let here = engine?.journey.index ?? -1
+        let trip = engine.flatMap { $0.journey.travelP == nil ? nil : 1000 + here * 16 + $0.journey.next }
+        let placeKey = trip ?? here
         for (i, v) in views.enumerated() {
-            var want = cap
+            var want = cap, whyV = why
+            func lim(_ x: Int, _ r: String) { if x < want { want = x; whyV = r } }
             let f = i < shown.count ? shown[i] : 1
-            // three levels with a gap between stepping down and back up, so moving a window around
-            // near a threshold doesn't flip the rate back and forth
-            var level = i < coverLevel.count ? coverLevel[i] : 0
+            // three levels with a gap between stepping down and back up, so a window near a threshold
+            // doesn't flip the rate back and forth
+            while coverLevel.count <= i { coverLevel.append(0); slowChecks.append(0) }
+            var level = coverLevel[i]
+            let target: Int
             switch level {
-            case 0: if f < 0.10 { level = 2 } else if f < 0.40 { level = 1 }
-            case 1: if f < 0.10 { level = 2 } else if f > 0.52 { level = 0 }
-            default: if f > 0.52 { level = 0 } else if f > 0.18 { level = 1 }
+            case 0: target = f < 0.08 ? 2 : (f < 0.25 ? 1 : 0)
+            case 1: target = f < 0.08 ? 2 : (f > 0.35 ? 0 : 1)
+            default: target = f > 0.35 ? 0 : (f > 0.14 ? 1 : 2)
             }
-            if i < coverLevel.count { coverLevel[i] = level } else { coverLevel.append(level) }
-            if level == 2 { want = min(want, 15) } else if level == 1 { want = min(want, 30) }
-            if multi, let fr = windows[i].screen?.frame ?? Optional(windows[i].frame), !fr.contains(mouse), idle < 120 {
-                want = min(want, 30)
+            if target < level || force { level = target; slowChecks[i] = 0 }        // speeding up: at once
+            else if target > level { slowChecks[i] += 1; if slowChecks[i] >= 2 { level = target; slowChecks[i] = 0 } }
+            else { slowChecks[i] = 0 }
+            coverLevel[i] = level
+            if Self.fullRateTest { level = 0 }          // testing: measure pacing at the full rate
+            if level == 2 { lim(20, "a sliver of desktop showing") } else if level == 1 { lim(30, "mostly covered") }
+            if multi, !Self.fullRateTest, let fr = windows[i].screen?.frame ?? Optional(windows[i].frame), !fr.contains(mouse), idle < 120 {
+                lim(30, "pointer on another screen")
             }
-            if JourneyView.logging, v.preferredFramesPerSecond != want {
-                FileHandle.standardError.write("screen \(i): \(want) fps (desktop \(Int(f * 100))% visible)\n".data(using: .utf8)!)
+            lim(max(windows[i].screen?.maximumFramesPerSecond ?? 60, 1), "screen's top refresh")
+            // above 60: only while this place is drawn in time for it at (nearly) full resolution
+            if want > 60 {
+                // remembered for the session, so it doesn't try (and stumble) again at every visit
+                let heavy = tooHeavy[i, default: []]
+                let nextPlace = engine.map { $0.journey.next } ?? -1
+                if heavy.contains(placeKey) || (trip != nil && (heavy.contains(here) || heavy.contains(nextPlace))) {
+                    lim(60, "place too heavy for \(want)")
+                } else if v.preferredFramesPerSecond > 60 && v.dynScale <= 0.81 && v.gpuAverage > 0.85 / Double(v.preferredFramesPerSecond) {
+                    tooHeavy[i, default: []].insert(placeKey); lim(60, "place too heavy for \(want)")
+                }
             }
+            if JourneyView.logging, v.preferredFramesPerSecond != want || paceWhy[i] != whyV {
+                FileHandle.standardError.write("screen \(i): \(want) fps (\(whyV); desktop \(Int(f * 100))% visible, GPU \(String(format: "%.1f", v.gpuAverage * 1000)) ms)\n".data(using: .utf8)!)
+            }
+            paceWhy[i] = whyV
             if v.preferredFramesPerSecond != want { v.preferredFramesPerSecond = want }
         }
+        handClock()
+    }
+    /// The fastest screen that is drawing keeps the shared clock.
+    private func handClock() {
+        let running = views.filter { !$0.isPaused }
+        engine?.handClock(to: running.max { $0.preferredFramesPerSecond < $1.preferredFramesPerSecond }.map(ObjectIdentifier.init))
     }
 
     // MARK: pause
@@ -328,6 +410,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             anyRunning = anyRunning || !(paused || batteryPaused)
         }
         if !anyRunning { engine?.resume() }
+        handClock()
         pauseItem?.title = userPaused ? "Resume Animation" : "Pause Animation"
         batteryItem?.isHidden = !batteryPaused
     }
@@ -433,8 +516,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let qi = NSMenuItem(title: "Quality", action: nil, keyEquivalent: ""); qi.submenu = qMenu; menu.addItem(qi)
 
         let fMenu = NSMenu()
-        for f in [30, 60] {
-            let it = NSMenuItem(title: "\(f) fps", action: #selector(setFPS(_:)), keyEquivalent: "")
+        for f in [30, 60, 120] {
+            let it = NSMenuItem(title: f == 120 ? "120 fps (ProMotion screens)" : "\(f) fps", action: #selector(setFPS(_:)), keyEquivalent: "")
             it.target = self; it.representedObject = f
             fMenu.addItem(it); fpsItems.append(it)
         }
@@ -621,9 +704,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func showAbout() {
         NSApp.activate(ignoringOtherApps: true)
         let para = NSMutableParagraphStyle(); para.alignment = .center
-        let credits = NSAttributedString(string: "Created By Amjad", attributes: [
+        let credits = NSMutableAttributedString(string: "Created By Amjad", attributes: [
             .font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize, weight: .medium),
             .foregroundColor: NSColor.labelColor, .paragraphStyle: para])
+        let small: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize),
+                                                    .foregroundColor: NSColor.secondaryLabelColor, .paragraphStyle: para]
+        credits.append(NSAttributedString(string: "\n\nThe Koi Pond is adapted from ", attributes: small))
+        var link = small
+        link[.link] = URL(string: "https://claude.ai/artifact/59URTeykCLz2iKzs26uR2L")
+        credits.append(NSAttributedString(string: "“Koi Pond in the Rain”", attributes: link))
+        credits.append(NSAttributedString(string: ",\na Claude artifact by @tammy.", attributes: small))
         NSApp.orderFrontStandardAboutPanel(options: [.credits: credits])
     }
     @objc private func checkForUpdates() {
@@ -659,7 +749,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 }
 
-// CLI: ClaudeJourney --snapshot <place 0-4: meadow, space, deep, train, rain (5 aurora, 6 clouds)> <travel progress or -1> <seconds> <out.png> [width height quality]
+// CLI: ClaudeJourney --snapshot <place 0-5: meadow, space, deep, rain, aurora, clouds> <travel progress or -1> <seconds> <out.png> [width height quality]
 let args = CommandLine.arguments
 if let i = args.firstIndex(of: "--audio-test") { exit(Ambience.offlineTest(Array(args[(i + 1)...]))) }
 if let i = args.firstIndex(of: "--audio-live") { exit(Ambience.liveTest(Array(args[(i + 1)...]))) }

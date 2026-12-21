@@ -1,7 +1,7 @@
 // Claude Journey — the rainy window. A cozy room at night: the mascot sits sideways on a deep
 // wooden windowsill on a knitted cushion, a mug of tea steaming beside it, watching a rain-blurred
 // city. Rain beads on the glass and now and then a drop runs down, clearing a wet trail.
-// Arriving: we start on a close-up of the rainy glass and pull back into the room.
+// Arriving (out of the dark the deep fades into): we start on a close-up of the rainy glass and pull back into the room.
 // Leaving: the rain eases, the camera drifts up to the glass and tilts up to a clearing, starry sky.
 // The hour shows: a grey-blue overcast city by day, cool blue at dawn, the evening look at dusk,
 // darker at night and, in the small hours, most of the windows across the street gone dark.
@@ -25,7 +25,7 @@ private func rainPulse(_ p: Float, _ at: Float, _ decay: Float) -> Float {
 
 final class RainStop: Stop {
     let name = "Rainy Window"
-    let arrives = Channel.glass
+    let arrives = Channel.dark
     let leaves = Channel.sky
     private let gpu: GPU
     private let shared: SharedObjects

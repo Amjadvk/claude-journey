@@ -65,6 +65,8 @@ final class World {
     /// JOURNEY_MOMENT=<key> forces that moment on, at progress JOURNEY_MOMENT_P (default 0.5).
     private lazy var forcedMoment: String? = env["JOURNEY_MOMENT"]
     private lazy var forcedMomentP: Float = env["JOURNEY_MOMENT_P"].flatMap(Float.init) ?? 0.5
+    /// JOURNEY_MOMENT_SPEED moves a forced moment on by that much progress per second of the place's clock (to see it move)
+    private lazy var momentSpeed: Float = env["JOURNEY_MOMENT_SPEED"].flatMap(Float.init) ?? 0
     /// Shuffles which slots get a moment on each launch (0 when JOURNEY_SEED=0, for repeatable tests).
     private lazy var seedMix: Int32 = env["JOURNEY_SEED"].flatMap(Int32.init) ?? 0
     /// JOURNEY_DATE=YYYY-MM-DD pins the calendar day (for testing seasons and itineraries)
@@ -205,7 +207,7 @@ final class World {
     /// Moments run on the wall clock and the day's seed (not the place's own clock), so every Mac shows the
     /// same fox at the same minute. Each moment has a rarity (see `Moments`) that stretches how often it comes.
     func moment(_ key: String, t: Float, every: Float, lasts: Float, chance: Float = 0.6, salt: Int32 = 0) -> Float? {
-        if let f = forcedMoment { return f == key ? forcedMomentP : nil }
+        if let f = forcedMoment { return f == key ? (forcedMomentP + momentSpeed * t).truncatingRemainder(dividingBy: 1) : nil }
         if quietMoments { return nil }
         let T = wallClock
         if let fe = featured, fe.key == key {
@@ -242,4 +244,7 @@ enum CamView {
     static var screensX: Float = 0
     static var screensY: Float = 0
     static var yawLimit: Float = 1.2
+    /// This frame's sub-pixel camera offset in clip space (temporal anti-aliasing; zero when off). Cam.setup
+    /// shifts the whole picture by it, so each frame samples a slightly different spot inside every pixel.
+    static var jitter = V2(0, 0)
 }

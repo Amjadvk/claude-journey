@@ -70,12 +70,6 @@ vertex deep_TOut deep_floor_vs(const device deep_TVert* V [[buffer(0)]], uint vi
 }
 
 // the moving net of light the surface throws on things below
-inline float deep_caustic(float2 xz, float t) {
-  float2 cq = xz * 0.8 + float2(t * 0.05, -t * 0.03);
-  float cn = 1.0 - abs(vnoise(cq) * 2.0 - 1.0);
-  float cn2 = 1.0 - abs(vnoise(cq * 1.9 + 7.0) * 2.0 - 1.0);
-  return pow(cn * cn2, 4.0);
-}
 
 fragment float4 deep_floor_fs(deep_TOut in [[stage_in]], constant Cam& C [[buffer(1)]]) {
   float3 N = normalize(in.n);

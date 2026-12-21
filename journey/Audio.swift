@@ -10,15 +10,15 @@ import Foundation
 import AVFoundation
 
 // ---------------------------------------------------------------------------------- places / params
-private let audioPlaces = ["The Meadow", "Deep Space", "The Deep", "The Train", "Rainy Window", "Aurora Lake", "Above the Clouds"]
+private let audioPlaces = ["The Meadow", "Deep Space", "The Deep", "Koi Pond", "Rainy Window", "Aurora Lake", "Above the Clouds"]
 
 private func audioPlaceIndex(_ name: String?) -> Int {
     guard let name else { return -1 }
     if let i = audioPlaces.firstIndex(of: name) { return i }
-    let n = name.lowercased()          // order matters: "deep space" vs "the deep", "train" vs "rain"
+    let n = name.lowercased()          // order matters: "deep space" vs "the deep"
     if n.contains("space") { return 1 }
     if n.contains("deep") { return 2 }
-    if n.contains("train") { return 3 }
+    if n.contains("pond") || n.contains("koi") { return 3 }
     if n.contains("rain") { return 4 }
     if n.contains("meadow") { return 0 }
     if n.contains("aurora") || n.contains("lake") { return 5 }
@@ -216,42 +216,6 @@ private struct DeepBed {
     }
 }
 
-/// The Train: a low cabin rumble and slow, soft rail clacks (da-dum … da-dum).
-private struct TrainBed {
-    var bl: Float = 0, br: Float = 0, ll = SVF(), lr = SVF(), ml = SVF(), mr = SVF(), sway = Drift()
-    var t: Float = 0, thPh: Float = 0, env: Float = 0, cl = SVF(), cab = SVF(), cabR = SVF(), clickEnv: Float = 0
-    var hitAmp: Float = 0
-    let gLo: Float, gMid: Float, gClick: Float, gCab: Float, kEnv: Float, kClick: Float
-    init(sr: Float) {
-        gLo = tg(105, sr); gMid = tg(260, sr); gClick = tg(1500, sr); gCab = tg(2400, sr)
-        kEnv = expf(-1 / (0.07 * sr)); kClick = expf(-1 / (0.018 * sr))
-    }
-    @inline(__always) mutating func tick(_ r: inout ARng, _ sr: Float, _ dt: Float, _ l: inout Float, _ rt: inout Float) {
-        bl = bl * 0.996 + r.n() * 0.1; br = br * 0.996 + r.n() * 0.1
-        let sw = sway.step(&r, sr, every: 5, rate: dt / 1.5)
-        let a = ll.run(bl, gLo, 1.1).lp, b = lr.run(br, gLo, 1.1).lp
-        let c = ml.run(r.n(), gMid, 1.6).bp, d = mr.run(r.n(), gMid * 1.05, 1.6).bp
-        let air = cabR.run(r.n(), gCab * 0.5, 0.7).lp * 0.025
-        l += a * (0.05 + 0.02 * sw) + c * (0.14 + 0.05 * sw) + air
-        rt += b * (0.05 + 0.02 * sw) + d * (0.14 + 0.05 * sw) + air
-
-        // wheel pairs crossing a rail joint: hits at 0, 0.12 s, then 1.0, 1.12 s, every 2 s
-        let prev = t
-        t += dt; if t >= 2.0 { t -= 2.0 }
-        let now = t
-        @inline(__always) func crossed(_ at: Float) -> Bool { prev < at && now >= at }
-        if now < prev || crossed(0.12) || crossed(1.0) || crossed(1.12) {
-            env = 1; clickEnv = 1; hitAmp = 0.75 + 0.35 * r.u(); thPh = 0
-        }
-        env *= kEnv; clickEnv *= kClick
-        adv(&thPh, 68 * dt)
-        let thump = sin2pi(thPh) * env * 0.04
-        let click = cl.run(r.n(), gClick, 1.4).bp * clickEnv * 0.09
-        let x = cab.run((thump + click) * hitAmp, gCab, 0.8).lp
-        l += x; rt += x * 0.92
-    }
-}
-
 /// Rainy Window: rain on the glass, a soft wash outside, and very rarely, far-off thunder.
 private struct RainBed {
     var hl = SVF(), hr = SVF(), wl = SVF(), wr = SVF(), dl = SVF(), dr = SVF()
@@ -336,14 +300,14 @@ private struct AmbienceSynth {
     var g = (Float(0), Float(0), Float(0), Float(0), Float(0), Float(0), Float(0))
     var master: Float = 0
     var night: Float = 0, day: Float = 0, dusk: Float = 1, morning: Float = 0
-    var meadow: MeadowBed, space: SpaceBed, deep: DeepBed, train: TrainBed, rain: RainBed, aurora: AuroraBed, clouds: CloudsBed
+    var meadow: MeadowBed, space: SpaceBed, deep: DeepBed, pond: RainBed, rain: RainBed, aurora: AuroraBed, clouds: CloudsBed
     let kGain: Float, kMaster: Float, kLight: Float
     /// per-place loudness trims (measured offline so each bed sits around −30 dBFS RMS)
-    static let trim: (Float, Float, Float, Float, Float, Float, Float) = (0.61, 4.3, 1.33, 1.42, 2.55, 4.3, 1.93)
+    static let trim: (Float, Float, Float, Float, Float, Float, Float) = (0.61, 4.3, 1.33, 2.55, 2.55, 4.3, 1.93)
 
     init(sampleRate: Float) {
         sr = sampleRate; dt = 1 / sampleRate
-        meadow = MeadowBed(sr: sr); space = SpaceBed(sr: sr); deep = DeepBed(sr: sr); train = TrainBed(sr: sr)
+        meadow = MeadowBed(sr: sr); space = SpaceBed(sr: sr); deep = DeepBed(sr: sr); pond = RainBed(sr: sr)   // the koi pond: rain on the water
         rain = RainBed(sr: sr); aurora = AuroraBed(sr: sr); clouds = CloudsBed(sr: sr)
         kGain = 1 - expf(-1 / (0.35 * sr)); kMaster = 1 - expf(-1 / (0.8 * sr)); kLight = 1 - expf(-1 / (3 * sr))
     }
@@ -371,7 +335,7 @@ private struct AmbienceSynth {
             }
             if g.1 > gate { var a: Float = 0, b: Float = 0; space.tick(&rng, sr, dt, &a, &b); l += a * g.1 * t.1; r += b * g.1 * t.1 }
             if g.2 > gate { var a: Float = 0, b: Float = 0; deep.tick(&rng, sr, dt, &a, &b); l += a * g.2 * t.2; r += b * g.2 * t.2 }
-            if g.3 > gate { var a: Float = 0, b: Float = 0; train.tick(&rng, sr, dt, &a, &b); l += a * g.3 * t.3; r += b * g.3 * t.3 }
+            if g.3 > gate { var a: Float = 0, b: Float = 0; pond.tick(&rng, sr, dt, &a, &b); l += a * g.3 * t.3; r += b * g.3 * t.3 }
             if g.4 > gate { var a: Float = 0, b: Float = 0; rain.tick(&rng, sr, dt, &a, &b); l += a * g.4 * t.4; r += b * g.4 * t.4 }
             if g.5 > gate { var a: Float = 0, b: Float = 0; aurora.tick(&rng, sr, dt, &a, &b); l += a * g.5 * t.5; r += b * g.5 * t.5 }
             if g.6 > gate { var a: Float = 0, b: Float = 0; clouds.tick(&rng, sr, dt, &a, &b); l += a * g.6 * t.6; r += b * g.6 * t.6 }

@@ -137,6 +137,11 @@ struct Cam {
             tgt = eye + f
         }
         viewProj = proj * lookAt(eye, tgt)
+        if CamView.jitter != V2(0, 0) {
+            var j = matrix_identity_float4x4
+            j.columns.3 = V4(CamView.jitter.x, CamView.jitter.y, 0, 1)
+            viewProj = j * viewProj
+        }
         invViewProj = viewProj.inverse
         camPos = V4(eye, time)
         let projY = 1 / tanf(fovy * 0.5)

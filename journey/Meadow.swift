@@ -40,11 +40,17 @@ final class MeadowStop: Stop {
     /// what the mascot gets up to this visit
     private var plan = ActivityPlan()
     private var trainClock: Float = 0
+    /// the physical sky (Atmos.swift) and this frame's settings for it
+    private let atmos: Atmosphere
+    private let vclouds: VClouds?
+    private var sky = AtmosS()
 
     init(gpu: GPU, shared: SharedObjects, quality: Quality) throws {
         self.gpu = gpu
         self.shared = shared
         skyPSO = try gpu.pso("fsq_vs", "meadow_sky_fs")
+        atmos = try Atmosphere(gpu: gpu)
+        vclouds = shared.cloudNoise.flatMap { try? VClouds(gpu: gpu, noise: $0) }
         terrainPSO = try gpu.pso("terrain_vs", "terrain_fs")
         grassPSO = try gpu.pso("grass_vs", "grass_fs", alphaToCoverage: true)
         grassOpaquePSO = try gpu.pso("grass_vs", "grass_fs")
@@ -265,8 +271,50 @@ final class MeadowStop: Stop {
     }
     private static let moonDir = simd_normalize(V3(-0.12, 0.232, -0.98))   // = MEADOW_MOON in the shader
 
+    /// The physical sky for this hour: the sun on the meadow's bearing, sinking below the horizon as night comes
+    /// (the blue hour), hazier on misty mornings and grey days.
+    private func skyFrame(_ ck: Clock) -> (sun: V3, aerosol: Float, look: AtmosS) {
+        let oc = look.overcast
+        let elev = ck.sunElev - 0.14 * ck.night
+        let az = simd_normalize(V2(0.30, -1))
+        let sun = V3(az.x * cosf(elev), sinf(elev), az.y * cosf(elev))
+        let aerosol = 2.2 + 2.5 * ck.mist + 3.0 * oc + 0.8 * ck.day
+        var a = AtmosS()
+        // the painted dusk and night skies are the meadow's own look: the physical sky takes over by day and only
+        // warms the dusk a little
+        a.sun.w = Atmosphere.enabled ? (ck.day + 0.3 * ck.dusk) * (1 - ck.night) : 0
+        a.k = V4(9.0 * (1 - 0.35 * oc), 0.18 + 0.55 * oc, 28, 0)
+        a.sunT.w = 45 * (1 - 0.8 * ck.day) * (1 - oc)
+        return (sun, aerosol, a)
+    }
+
+    /// The camera only sways a few centimetres over a minute or more (well under a tenth of a pixel a frame).
+    var temporalAA: Bool { true }
+
+    func prepass(_ cmd: MTLCommandBuffer, size: V2, phase: Phase) {
+        let f = skyFrame(clock())
+        _ = atmos.prepareSun(f.sun, aerosol: f.aerosol)
+        atmos.update(cmd, sun: f.sun, aerosol: f.aerosol, look: f.look)
+        sky = atmos.frame
+        if VClouds.enabled, let vc = vclouds {
+            let v = view(size, phase)
+            var l = VClouds.Look()
+            l.light = v.sd
+            l.coverage = 0.52 + 0.45 * look.overcast
+            l.wind = simd_normalize(V2(0.96, 0.27))
+            l.speed = 7 + 6 * look.wind
+            vc.render(cmd, size: size, cam: v.cam, look: l)
+        }
+    }
+
     // ------------------------------------------------------------------ frame
-    func encode(_ e: MTLRenderCommandEncoder, size: V2, phase: Phase) {
+    /// The camera and key light for this frame (the cloud pass in the prepass and the main pass share it).
+    private struct View {
+        var cam: Cam; var ck: Clock; var night: Float; var pitch: Float; var rise: Float; var fade: Float
+        var lookUp: Float; var moments: Float; var fwd: V3; var sd: V3; var keyLight: V3; var dayK: Float; var oc: Float
+        var eye: V3
+    }
+    private func view(_ size: V2, _ phase: Phase) -> View {
         let ck = clock()
         var night: Float = 0          // travel darkness (rising into the dark / arriving from it)
         var pitch: Float = -0.03
@@ -312,6 +360,16 @@ final class MeadowStop: Stop {
         let oc = look.overcast
         let keyLight = blend(ck, dusk: V3(2.5, 1.5, 0.85), dawn: V3(2.0, 1.45, 1.0), day: V3(1.25, 1.2, 1.08), night: V3(0.42, 0.52, 0.75)) * (1 - 0.65 * oc)
         cam.sunCol = V4(keyLight * dayK, oc)
+        return View(cam: cam, ck: ck, night: night, pitch: pitch, rise: rise, fade: fade, lookUp: lookUp, moments: moments,
+                    fwd: fwd, sd: sd, keyLight: keyLight, dayK: dayK, oc: oc, eye: eye)
+    }
+
+    func encode(_ e: MTLRenderCommandEncoder, size: V2, phase: Phase) {
+        let v = view(size, phase)
+        var cam = v.cam
+        let ck = v.ck, night = v.night, rise = v.rise, fade = v.fade, lookUp = v.lookUp, moments = v.moments
+        let fwd = v.fwd, sd = v.sd, keyLight = v.keyLight, dayK = v.dayK, oc = v.oc, eye = v.eye
+        _ = v.pitch
 
         // rare moments
         let w = shared.world
@@ -338,6 +396,8 @@ final class MeadowStop: Stop {
                            fog: V4(meadowHaze(ck, night) * 0.5, 0.014))
 
         // ---- opaque: terrain, boulder, mascot
+        atmos.bind(e)
+        if let vc = vclouds { vc.bind(e) } else { e.setFragmentTexture(shared.blank, index: VClouds.texIndex) }
         e.setCullMode(.none)
         e.setRenderPipelineState(terrainPSO)
         e.setDepthStencilState(gpu.depthWrite)
@@ -357,6 +417,29 @@ final class MeadowStop: Stop {
         var ru = RockU(model: rockModel, contact: V4(seat.x, seat.y, seat.z, rise > 0.3 ? 0 : 0.42), params: V4(1, 1, 1.0, 1.3))
         shared.drawRock(e, mesh: rock, cam: &cam, u: &ru, rig: &rig)
         if fade > 0.01 { shared.drawMascot(e, cam: &cam, pose: shared.activity(pose, plan: plan, t: t), rig: &rig) }
+
+        // ---- a few grown trees standing in the meadow: a big broadleaf and a tall one on the left, a rain tree
+        // out toward the sunset, a small one far off
+        if let tr = shared.trees {
+            func at(_ x: Float, _ z: Float) -> V3 { V3(x, MeadowWorld.height(x, z) - 0.1, z) }
+            let list: [TreeRenderer.Tree] = [
+                .init(type: 0, variant: 0, pos: at(-26, -42), height: 11, yaw: 0.6, phase: 0.3, fade: 1),
+                .init(type: 1, variant: 1, pos: at(-35, -61), height: 12.5, yaw: 2.1, phase: 1.7, fade: 1),
+                .init(type: 2, variant: 0, pos: at(25, -96), height: 9.5, yaw: 4.0, phase: 2.9, fade: 1),
+                .init(type: 0, variant: 1, pos: at(44, -132), height: 8, yaw: 1.2, phase: 4.1, fade: 1),
+            ]
+            var u = TreeU()
+            u.sunDir = V4(sd, 1 - ck.night)
+            u.sunCol = V4(keyLight * dayK * 0.55, 1.1 * (1 - 0.6 * ck.day))
+            u.ambTop = V4(V3(ambTop.x, ambTop.y, ambTop.z) * 1.1, sky.sun.w * 0.5)
+            u.ambBot = V4(ambB * (1 - night), 0)
+            u.haze = V4(meadowHaze(ck, night) * 0.5, cam.p2.x * 0.55)
+            u.wind = V4(MeadowWorld.wind.x, MeadowWorld.wind.y, min(1, look.wind * 1.2), t)
+            u.season = V4(sn.leaves, sn.bare, sn.blossom, sn.snow)
+            u.bloom = V4(sn.blossomCol, 0)
+            u.grass = V4(0, 0, 0.12 + 0.45 * max(ck.mist, look.mist), 0)
+            tr.draw(e, gpu: gpu, cam: &cam, trees: list, u: &u)
+        }
 
         let skip = ProcessInfo.processInfo.environment["JOURNEY_SKIP"] ?? ""
         // ---- grass (alpha to coverage)

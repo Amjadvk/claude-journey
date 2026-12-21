@@ -4,9 +4,14 @@ import Cocoa
 /// screen. Samples a coarse grid (cheap: one window-list call for all screens).
 enum DesktopCoverage {
     static func visibleFractions(of windows: [NSWindow]) -> [Double] {
-        guard !windows.isEmpty,
+        visibleFractions(frames: windows.map(\.frame), mainHeight: NSScreen.screens.first?.frame.height ?? 0)
+    }
+    /// The same from plain window frames, so it can run off the main thread (listing every window on screen
+    /// takes a few milliseconds, enough to make the main thread miss a frame).
+    static func visibleFractions(frames: [CGRect], mainHeight mainH: CGFloat) -> [Double] {
+        guard !frames.isEmpty,
               let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
-        else { return windows.map { _ in 1 } }
+        else { return frames.map { _ in 1 } }
         let me = Int(getpid())
         // windows of other apps that sit over the desktop: normal and floating levels (not the menu bar,
         // the Dock or overlays such as notifications), not see-through, and bigger than a small widget
@@ -22,9 +27,7 @@ enum DesktopCoverage {
             rects.append(r)
         }
         // window bounds use top-left origin on the main screen; NSWindow frames use bottom-left
-        let mainH = NSScreen.screens.first?.frame.height ?? 0
-        return windows.map { win in
-            let f = win.frame
+        return frames.map { f in
             let top = CGRect(x: f.minX, y: mainH - f.maxY, width: f.width, height: f.height)
             let cols = 24, rows = 14
             var seen = 0

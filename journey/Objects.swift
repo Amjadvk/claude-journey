@@ -19,6 +19,10 @@ struct Pose {
     var open: Float = 1
     var look = V2()
     var fade: Float = 1
+    /// lying down (the koi pond): a greeting turns the eyes, not the whole body
+    var lying = false
+    /// strength of the caustic net on the body when lying under water
+    var caustic: Float = 0
     var model: M4 { translation(pos) * rotY(yaw) * rotX(pitch) * rotZ(roll) * scaling(V3(repeating: scale)) }
 }
 
@@ -67,10 +71,20 @@ final class SharedObjects {
     let gpu: GPU
     /// time of day, presence and moments, shared by every place
     let world: World
+    /// grown 3D trees (made on first use)
+    lazy var trees: TreeRenderer? = {
+        guard TreeRenderer.enabled else { return nil }
+        do { return try TreeRenderer(gpu: gpu) } catch { NSLog("Clawper: no grown trees: %@", "\(error)"); return nil }
+    }()
+    /// the volumetric clouds' 3D noise (one copy for every place, baked as the engine starts)
+    let cloudNoise: CloudNoise?
+    /// a 1x1 stand-in for an optional texture a shader checks the size of (e.g. no volumetric clouds)
+    lazy var blank: MTLTexture = gpu.tex(1, 1, .rgba16Float, [.shaderRead], .private)
 
     init(gpu: GPU, world: World) throws {
         self.gpu = gpu
         self.world = world
+        cloudNoise = VClouds.enabled ? try? CloudNoise(gpu: gpu) : nil
         mascotPSO = try gpu.pso("mascot_vs", "mascot_fs")
         rockPSO = try gpu.pso("rock_vs", "rock_fs")
         ptPSO = try gpu.pso("pt_vs", "pt_fs", blend: .additive)
@@ -138,7 +152,7 @@ final class SharedObjects {
             let to = V3(cam.camPos.x, cam.camPos.y, cam.camPos.z) - p.pos
             var delta = atan2f(to.x, to.z) - p.yaw
             delta = atan2f(sinf(delta), cosf(delta))
-            q.yaw = p.yaw + max(-1.2, min(1.2, delta)) * g * 0.9
+            if !p.lying { q.yaw = p.yaw + max(-1.2, min(1.2, delta)) * g * 0.9 }
             q.look = q.look * (1 - g) + V2(0, 0.08) * g
             q.open = max(q.open, min(1, g * 1.5) * eyeOpen(t))
             let age = world.greetAge
@@ -229,11 +243,12 @@ final class SharedObjects {
         return q
     }
 
-    func drawMascot(_ e: MTLRenderCommandEncoder, cam: inout Cam, pose rawPose: Pose, rig: inout LightRig) {
+    func drawMascot(_ e: MTLRenderCommandEncoder, cam: inout Cam, pose rawPose: Pose, rig: inout LightRig,
+                    pso: MTLRenderPipelineState? = nil) {
         let pose = personality(rawPose, cam: cam)
         var u = MascotU(model: pose.model, legPitch: pose.legPitch, legSwing: pose.legSwing,
-                        eye: V4(pose.open, pose.look.x, pose.look.y, 0), extra: V4(pose.fade, 0, 0, 0))
-        e.setRenderPipelineState(mascotPSO)
+                        eye: V4(pose.open, pose.look.x, pose.look.y, 0), extra: V4(pose.fade, pose.caustic, 0, 0))
+        e.setRenderPipelineState(pso ?? mascotPSO)
         e.setDepthStencilState(gpu.depthWrite)
         e.setCullMode(.back)
         e.setFrontFacing(.counterClockwise)

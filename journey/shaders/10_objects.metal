@@ -103,6 +103,11 @@ fragment float4 mascot_fs(MOut in [[stage_in]], constant Cam& C [[buffer(1)]],
     float3 eyeC = base + catchL * float3(0.32, 0.30, 0.30);
     col = mix(col, eyeC, eyeM);
   }
+  if (U.extra.y > 0.0) {
+    // lying under water (the koi pond): the caustic net slides over the body
+    float cau = deep_caustic(in.wpos.xz * 1.1, C.camPos.w * 1.4) * saturate(N.y * 0.7 + 0.3) * U.extra.y;
+    col += albedo * cau * (1.0 - eyeM);
+  }
   col = applyFog(col, in.wpos, C, R) * U.extra.x;
   return float4(col, 1.0);
 }

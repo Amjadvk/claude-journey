@@ -57,7 +57,7 @@ inline MeadowPal meadow_palette(constant Cam& C) {
   return P;
 }
 
-inline float3 meadowHorizon(float3 d, constant Cam& C) {
+inline float3 meadowHorizon(float3 d, constant Cam& C, constant AtmosS& A, texture2d<float> SV) {
   float night = C.sunDir.w;
   MeadowPal P = meadow_palette(C);
   float3 sd = meadow_sunDirection(C);
@@ -71,6 +71,7 @@ inline float3 meadowHorizon(float3 d, constant Cam& C) {
   // the moon brightens the horizon below it a little
   float2 mh = normalize(MEADOW_MOON.xz);
   hor += float3(0.02, 0.026, 0.04) * pow(dot(dh, mh) * 0.5 + 0.5, 8.0) * nt;
+  if (A.sun.w > 0.001) hor = mix(hor, atmos_horizon(d, A, SV), A.sun.w);
   float3 nightHor = float3(0.018, 0.022, 0.05) + float3(0.04, 0.02, 0.02) * pow(az, 6.0);
   float oc = C.sunCol.w;
   hor = meadow_overcast(hor, oc * 0.85) * (1.0 - 0.25 * oc);
@@ -107,7 +108,7 @@ inline float3 meadow_birds(float3 col, float3 d, float h, constant Cam& C, float
   return mix(col, hor * 0.22 + float3(0.004, 0.004, 0.006), a * 0.85 * fade);
 }
 
-inline float3 meadowSky(float3 d, constant Cam& C) {
+inline float3 meadowSky(float3 d, constant Cam& C, constant AtmosS& A, texture2d<float> SV, float4 vc = float4(0.0, 0.0, 0.0, -1.0)) {
   float t = C.camPos.w;
   float night = C.sunDir.w, dayK = 1.0 - night;
   float day = C.p3.x, nt = C.p3.y;
@@ -116,7 +117,7 @@ inline float3 meadowSky(float3 d, constant Cam& C) {
   float3 sd = meadow_sunDirection(C);
   float h = d.y;
   float mu = dot(d, sd);
-  float3 hor = meadowHorizon(d, C);
+  float3 hor = meadowHorizon(d, C, A, SV);
   float3 mid = mix(P.mid, float3(0.012, 0.016, 0.04), night);
   float3 zen = mix(P.zen, float3(0.003, 0.005, 0.014), night);
   float3 col = mix(hor, mid, sstep(-0.01, 0.17, h));
@@ -125,6 +126,15 @@ inline float3 meadowSky(float3 d, constant Cam& C) {
   col += P.glowA * pow(saturate(mu), mix(22.0, 5.0, day)) * 0.4 * dayK;
   col += P.glowB * pow(saturate(mu), mix(260.0, 40.0, day)) * mix(1.8, 0.7, day) * dayK;
   col += float3(70.0, 38.0, 16.0) * sstep(0.99988, 0.99994, mu) * dayK * dusk * dusk * dusk * (1.0 - 0.55 * C.p3.z);
+  // the physical sky (05_atmos): replaces the painted gradient and sun by day and at dusk, the night stays painted
+  float pk = A.sun.w * dayK;
+  float3 skyUp = float3(0.0), sunP = float3(0.0);
+  if (pk > 0.001) {
+    float3 phys = atmos_sky(d, A, SV) + atmos_sun(d, A, C.viewport.w, 1.0);
+    col = mix(col, phys, pk);
+    skyUp = atmos_sky(float3(0.0, 1.0, 0.0), A, SV);
+    sunP = atmos_grade(A.sunT.rgb, A);
+  }
   // the moon at night: a soft halo now, the disc after the clouds so they can drift across it
   float mm = dot(d, MEADOW_MOON);
   float moonK = nt * dayK;
@@ -140,8 +150,25 @@ inline float3 meadowSky(float3 d, constant Cam& C) {
   }
 
   float cloudA = 0.0;
-  // cloud deck, lit from below by the low sun (soft grey by day, moon-edged at night)
-  if (h > 0.004) {
+  if (vc.a >= 0.0) {
+    // volumetric clouds (06_vclouds): the pass gives light amounts, coloured here with this sky's palette
+    float3 ld = normalize(mix(sd, MEADOW_MOON, nt));
+    float toward = pow(saturate(dot(d, ld) * 0.5 + 0.5), 5.0);
+    float3 litCol = mix(P.cloudLit, P.cloudLit * float3(0.6, 0.64, 1.6) * (1.0 - day), sstep(0.06, 0.4, h) * dusk);
+    litCol *= mix(0.9, 0.7, day + nt * 0.4);
+    float3 shadowCol = mix(P.cloudShade, P.cloudShade * float3(1.7, 1.4, 1.0), toward * dusk) * 0.8;
+    if (pk > 0.001) {
+      float3 horP = atmos_horizon(d, A, SV);
+      litCol = mix(litCol, sunP * 0.075, pk);
+      shadowCol = mix(shadowCol, skyUp * 0.8 + horP * 0.3, pk);
+    }
+    litCol *= 1.0 - 0.45 * nt;                       // moonlit clouds stay quiet
+    litCol = mix(litCol, zen * 0.4, night);
+    shadowCol = mix(shadowCol, zen * 0.7, night);
+    col = col * vc.a + litCol * vc.r + shadowCol * vc.g + hor * vc.b;
+    cloudA = 1.0 - vc.a;
+  } else if (h > 0.004) {
+    // painted cloud deck, lit from below by the low sun (soft grey by day, moon-edged at night)
     float2 uv = d.xz / (h + 0.06);
     uv += float2(t * 0.0035, t * 0.001);
     float2 q = uv * float2(0.32, 0.85);
@@ -160,6 +187,13 @@ inline float3 meadowSky(float3 d, constant Cam& C) {
       float3 litCol = mix(P.cloudLit, P.cloudLit * float3(0.6, 0.64, 1.6) * (1.0 - day), sstep(0.06, 0.4, h) * dusk);
       litCol *= mix(0.35 + 2.6 * toward, 0.8 + 0.5 * toward, day + nt * 0.4);
       float3 shadowCol = mix(P.cloudShade, P.cloudShade * float3(1.7, 1.4, 1.0), toward * dusk);
+      if (pk > 0.001) {
+        float3 horP = atmos_horizon(d, A, SV);
+        float3 litP = sunP * (0.035 + 0.22 * toward) + skyUp * 1.05 + horP * 0.35;
+        float3 shP = skyUp * 0.75 + horP * 0.32 + sunP * 0.012;
+        litCol = mix(litCol, litP, pk);
+        shadowCol = mix(shadowCol, shP, pk);
+      }
       float3 cc = mix(shadowCol, litCol, lit * (0.55 + 0.45 * (1.0 - dens)));
       cc = mix(cc, zen * 0.7, night);
       float a = dens * sstep(0.004, 0.07, h) * 0.95;
@@ -217,15 +251,18 @@ inline float3 meadowSky(float3 d, constant Cam& C) {
   return col;
 }
 
-fragment float4 meadow_sky_fs(FSOut in [[stage_in]], constant Cam& C [[buffer(1)]]) {
+fragment float4 meadow_sky_fs(FSOut in [[stage_in]], constant Cam& C [[buffer(1)]],
+                              constant AtmosS& A [[buffer(10)]], texture2d<float> SV [[texture(10)]],
+                              texture2d<float> VC [[texture(12)]]) {
   float3 d = viewRay(in.ndc, C);
-  return float4(meadowSky(d, C), 1.0);
+  float4 vc = VC.get_width() > 1 ? vc_read(VC, ndcToUV(in.ndc)) : float4(0.0, 0.0, 0.0, -1.0);
+  return float4(meadowSky(d, C, A, SV, vc), 1.0);
 }
 
-inline float3 meadowFog(float3 col, float3 wpos, constant Cam& C) {
+inline float3 meadowFog(float3 col, float3 wpos, constant Cam& C, constant AtmosS& A, texture2d<float> SV) {
   float3 v = wpos - C.camPos.xyz;
   float dist = length(v);
-  float3 haze = meadowHorizon(v / dist, C) * 0.55;
+  float3 haze = meadowHorizon(v / dist, C, A, SV) * 0.55 * (1.0 - 0.3 * A.sun.w);
   float f = 1.0 - exp(-dist * C.p2.x);
   // morning ground mist: thicker low down and further away
   float ground = wpos.y - (0.10 * sin(wpos.x * 0.21 + 0.7) * sin(wpos.z * 0.17 + 0.3));
@@ -246,7 +283,8 @@ vertex TOut terrain_vs(const device TVert* V [[buffer(0)]], uint vid [[vertex_id
 }
 
 fragment float4 terrain_fs(TOut in [[stage_in]], constant Cam& C [[buffer(1)]], constant Rig& R [[buffer(3)]],
-                           constant MeadowS& S [[buffer(4)]]) {
+                           constant MeadowS& S [[buffer(4)]],
+                           constant AtmosS& A [[buffer(10)]], texture2d<float> SV [[texture(10)]]) {
   float3 N = normalize(in.n);
   float3 V = normalize(C.camPos.xyz - in.wpos);
   float3 L = C.sunDir.xyz;
@@ -267,7 +305,7 @@ fragment float4 terrain_fs(TOut in [[stage_in]], constant Cam& C [[buffer(1)]], 
   float3 rp = C.p1.xyz;
   float sh = sstep(0.2, 1.4, distance(in.wpos.xz, rp.xz) / C.p1.w);
   col *= mix(0.25, 1.0, sh);
-  return float4(meadowFog(col, in.wpos, C), 1.0);
+  return float4(meadowFog(col, in.wpos, C, A, SV), 1.0);
 }
 
 // ------------------------------------------------------------------ grass
@@ -286,7 +324,8 @@ struct GOut {
 };
 
 vertex GOut grass_vs(const device float2* blade [[buffer(0)]], const device GInst* inst [[buffer(4)]],
-                     uint vid [[vertex_id]], uint iid [[instance_id]], constant Cam& C [[buffer(1)]]) {
+                     uint vid [[vertex_id]], uint iid [[instance_id]], constant Cam& C [[buffer(1)]],
+                     constant AtmosS& AS [[buffer(10)]], texture2d<float> SV [[texture(10)]]) {
   GInst g = inst[iid];
   float2 bv = blade[vid];
   float y = bv.y;
@@ -340,7 +379,7 @@ vertex GOut grass_vs(const device float2* blade [[buffer(0)]], const device GIns
   o.dof = dof;
   float3 v = p - C.camPos.xyz;
   float dist = length(v);
-  o.haze = meadowHorizon(v / dist, C) * 0.5;
+  o.haze = meadowHorizon(v / dist, C, AS, SV) * 0.5 * (1.0 - 0.3 * AS.sun.w);
   o.fogK = 1.0 - exp(-dist * C.p2.x);
   o.fogK = max(o.fogK, C.p2.w * sstep(1.5, 22.0, dist) * exp(-max(p.y - base.y, 0.0) * 1.6) * 0.75);
   o.haze *= 1.0 + 0.4 * C.p2.w;
@@ -446,7 +485,8 @@ inline float meadow_ell(float2 p, float2 c, float2 r) {
 }
 
 fragment float4 meadow_fox_fs(MeadowFoxOut in [[stage_in]], constant Cam& C [[buffer(1)]], constant Rig& R [[buffer(3)]],
-                              constant MeadowFoxU& F [[buffer(2)]]) {
+                              constant MeadowFoxU& F [[buffer(2)]],
+                              constant AtmosS& A [[buffer(10)]], texture2d<float> SV [[texture(10)]]) {
   float2 p = in.q;
   float ph = F.anim.x, walk = F.anim.y, up = F.anim.z;
   float bob = 0.012 * sin(ph * 2.0) * walk;
@@ -495,7 +535,7 @@ fragment float4 meadow_fox_fs(MeadowFoxOut in [[stage_in]], constant Cam& C [[bu
   alb = mix(alb, float3(0.12, 0.11, 0.10), sstep(-0.52, -0.6, p.x) * sstep(0.0, -0.01, tail));
   float rim = exp(d / (px * 3.0 + 0.008));     // light catching the fur along the silhouette
   float3 col = alb * (R.ambTop.rgb * 1.6 + C.sunCol.rgb * 0.18) + C.sunCol.rgb * alb * rim * 0.5;
-  col = meadowFog(col, in.wpos, C);
+  col = meadowFog(col, in.wpos, C, A, SV);
   return float4(col, a * F.anim.w);
 }
 
@@ -530,7 +570,8 @@ inline float meadow_star5(float2 p, float r, float rf) {
 }
 
 fragment float4 meadow_star_fs(MeadowStarOut in [[stage_in]], constant Cam& C [[buffer(1)]], constant Rig& R [[buffer(3)]],
-                               constant MeadowStarU& U [[buffer(2)]]) {
+                               constant MeadowStarU& U [[buffer(2)]],
+                               constant AtmosS& A [[buffer(10)]], texture2d<float> SV [[texture(10)]]) {
   float2 q = in.q;
   float t = C.camPos.w;
   float glow = U.info.x;
@@ -577,6 +618,6 @@ fragment float4 meadow_star_fs(MeadowStarOut in [[stage_in]], constant Cam& C [[
   }
   a *= U.info.z;
   if (a < 0.02) discard_fragment();
-  col = meadowFog(col, in.wpos, C);
+  col = meadowFog(col, in.wpos, C, A, SV);
   return float4(col, a);
 }

@@ -124,6 +124,7 @@ final class LiveRenderer {
         do {
             let e = try Engine(device: dev, quality: .high)
             e.ambience = nil
+            e.temporalAA = false      // seen for a moment, at full size: not worth two more full-screen textures here
             e.followItinerary()      // the same place the desktop shows right now
             engine = e
             liveLog.notice("engine ready in \(Int((CACurrentMediaTime() - t0) * 1000)) ms at \(e.currentName, privacy: .public)")
@@ -151,7 +152,7 @@ final class LiveRenderer {
     private func frame() {
         guard let engine else { return }
         let now = CACurrentMediaTime()
-        engine.tick(now: now)
+        engine.tick(now: now, interval: 1.0 / Double(fps))
         for s in surfaces.values {
             guard let drawable = s.layer.nextDrawable(), let cmd = engine.gpu.queue.makeCommandBuffer() else { continue }
             engine.render(cmd, target: drawable.texture, targets: s.targets)
