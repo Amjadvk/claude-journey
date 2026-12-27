@@ -756,14 +756,11 @@ final class Engine {
         return false
     }
 
-    // ---- Deep Space changes its look from day to day ----------------------------------------------
-    /// Today's Deep Space: inside the rings, or over the edge of a planet at dawn (the nebula, b, is too soft to keep up).
+    // ---- Deep Space can change its look from day to day --------------------------------------------
+    /// Today's Deep Space: the flight over India. The rings (c) rest until they are as good as the other places: a planet with air
+    /// and a soft night side, rings of real ice close by, shadows on them. (The nebula, b, is too soft to keep up.)
     /// JOURNEY_SPACE=a|b|c pins one, =classic the original scene.
-    static func spaceLook(_ w: World) -> String {
-        if let s = knobs["SPACE"] { return s }
-        let r = w.dayRandom(300)
-        return r < 0.2 ? "c" : "a"
-    }
+    static func spaceLook(_ w: World) -> String { knobs["SPACE"] ?? "a" }
     static func makeSpace(gpu: GPU, shared: SharedObjects, quality: Quality, look: String) throws -> Stop {
         if look == "classic" { return try SpaceStop(gpu: gpu, shared: shared, quality: quality) }
         let v = look.first.flatMap { "abc".contains($0) ? $0 : nil } ?? "c"

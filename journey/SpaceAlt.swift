@@ -1,4 +1,4 @@
-// Clawper — the Deep Space stop. Default is c (rings); JOURNEY_SPACE=a|b shows the other candidates.
+// Clawper — the Deep Space stop. It is a, the flight over India; JOURNEY_SPACE=b|c shows the other candidates.
 //   a  Home from orbit: over India, by the lights of its towns or by the sun (all of it in SpaceEarth.swift).
 //   b  Nebula: inside a star-forming cloud, dust pillars backlit by a young cluster.
 //   c  Rings: skimming just above a ring plane, a giant planet filling the sky.
