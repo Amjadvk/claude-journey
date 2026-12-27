@@ -11,7 +11,7 @@ time on the GPU. Created By Amjad.
 ## Build
 
 ```bash
-APP_VERSION=3.4.0 ./build-journey.sh          # dist/Clawper.app (universal, signed)
+APP_VERSION=3.4.1 ./build-journey.sh          # dist/Clawper.app (universal, signed)
 ./build-saver.sh "$PWD/dist/Clawper.saver"
 ```
 

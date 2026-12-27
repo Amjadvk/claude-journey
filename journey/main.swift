@@ -167,6 +167,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 applyPace(e)
                 applySettings(e)
                 e.world.onSighting = { [weak self] key in self?.sightings.record(key) }
+                // the last New Year whose fireworks were seen here (a test on a pretend day leaves no trace)
+                if e.world.partySeen == nil { e.world.partySeen = knobs.has("DATE") ? 0 : defaults.integer(forKey: "newYearSeen") }
+                e.world.onParty = { [weak self] year in if !knobs.has("DATE") { self?.defaults.set(year, forKey: "newYearSeen") } }
                 let watch = DeskWatch(desk: e.world.desk)
                 watch.ledge = { [weak e] in e?.world.perch.window ?? e?.shared.settle.watched }
                 watch.on = desktopPlay
@@ -334,6 +337,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     private func applyPace(shown: [Double], idle: Double, force: Bool) {
         guard !views.isEmpty else { return }
+        engine?.world.inView = knobs.has("UNCOVERED") ? 1 : shown.max() ?? 1
         let now = CACurrentMediaTime()
         var cap = 120, why = ""
         func limit(_ v: Int, _ r: String) { if v < cap { cap = v; why = r } }
@@ -633,6 +637,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             var line = "\(w.season.name == "Off" ? "Seasons off" : w.season.name)"
             if let ny = w.newYear, ny < 0, !e.journey.closed.contains(Place.aurora) {
                 line += " · something special at midnight in \(e.stops[Place.aurora].name)"
+            } else if w.owesParty, !e.journey.closed.contains(Place.aurora) {
+                line += " · the New Year's fireworks are still to come in \(e.stops[Place.aurora].name)"
             } else if let f = w.featured {
                 let place = Moments.info(f.key).map { e.stops[$0.place].name } ?? ""
                 if w.wallClock < f.start + Double(f.times - 1) * f.gap + f.lasts {

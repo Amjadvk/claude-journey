@@ -84,6 +84,7 @@ final class World {
         momentSpeed = knobs.float("MOMENT_SPEED") ?? 0
         seedMix = knobs.int("SEED").map { Int32(truncatingIfNeeded: $0) } ?? 0
         testGreetKind = knobs.int("GREET_KIND")
+        partySeen = knobs.int("NEWYEAR_SEEN"); encore = nil; hatDay = 0
         let f = (knobs["DATE"] ?? "").split(separator: "-").compactMap { Int($0) }
         forcedDate = f.count == 3 ? DateComponents(year: f[0], month: f[1], day: f[2]) : nil
         if let c = knobs["CLIMATE"].flatMap(Climate.init(rawValue:)) { climate = c }
@@ -112,19 +113,55 @@ final class World {
         } else { newYear = nil }
         if let f = knobs.double("NEWYEAR") { newYear = f }        // testing: this second of it (JOURNEY_NEWYEAR=0 is midnight)
         if !dressed || dark || ((knobs.has("NEWYEAR") || forcedDate != nil) && !knobs.has("UNDRESSED")) { dress() }      // (UNDRESSED: as on the real day)
-        celebrating = newYear.map { smooth(-14, -11, Float($0)) * (1 - smooth(80, 88, Float($0))) } ?? 0
+        if let e = encore, !dark {
+            encore = e + dt
+            if e > 40 { sawParty() }
+            if e > 118 { encore = nil }                           // (the smoke has gone, and a while after)
+        }
+        if let f = knobs.double("ENCORE") { encore = f }          // testing: this second of the late show
+        celebrating = max(newYear.map { smooth(-14, -11, Float($0)) * (1 - smooth(80, 88, Float($0))) } ?? 0,
+                          encore.map { smooth(-5, -2.2, Float($0)) * (1 - smooth(80, 88, Float($0))) } ?? 0)
     }
-    /// It wears its paper hat from six in the evening of 31 December until the end of New Year's Day. Put on and taken off where nobody sees it.
+
+    // ---- the New Year once more, for whoever was away at midnight (Engine.lateShow brings them to the lake) ----
+    /// The last New Year whose great fireworks were seen on this Mac. The app keeps it; nil: nobody counts (lock screen, test pictures).
+    var partySeen: Int?
+    var onParty: ((Int) -> Void)?
+    /// how much of the desktop is free of windows, on the screen where that is most
+    var inView = 1.0
+    /// Seconds from the first rocket's burst in the late show, which has no countdown. It stands still while nobody can see it.
+    private(set) var encore: Double?
+    /// what the great fireworks go by: midnight itself, or the late show
+    var showTime: Double? { encore ?? newYear }
+    private var hatDay = 0
+    /// Until the end of 7 January the great fireworks are still to come if they were not seen (from ten past twelve, when the real ones are over).
+    var owesParty: Bool {
+        guard let s = partySeen, climate != .none, month == 1, dayOfMonth <= 7, dayOfMonth > 1 || wallClock > 600 else { return false }
+        return s < year
+    }
+    func startEncore() { if encore == nil { encore = -5 } }
+    /// somebody sent the journey on: that will do
+    func endEncore() { encore = nil; sawParty() }
+    private func sawParty() {
+        guard let s = partySeen, s < year else { return }
+        partySeen = year; hatDay = dayOfYear; onParty?(year)
+        if JourneyView.logging || knobs.has("UNDRESSED") { FileHandle.standardError.write("New Year \(year): seen\n".data(using: .utf8)!) }
+    }
+
+    /// It wears its paper hat from six in the evening of 31 December until the end of New Year's Day, and for the late show and the rest of
+    /// that day. Put on and taken off where nobody sees it.
     private(set) var partyHat = false
     private var dressed = false
     func dress() { dressed = true
-        let on = newYear.map { $0 >= -6 * 3600 } ?? false
+        let on = newYear.map { $0 >= -6 * 3600 } ?? false || owesParty || encore != nil || (hatDay == dayOfYear && climate != .none)
         if on != partyHat, knobs.has("UNDRESSED") { print("hat \(on ? "on" : "off") at \(Int(wallClock) / 3600):\(Int(wallClock) / 60 % 60):\(Int(wallClock) % 60)") }
         partyHat = on
     }
     /// The great fireworks were on screen: into the log, once.
     func sawMidnight() {
-        guard !dark, let t = newYear, t > 3, t < 60, !seenSlots.contains("newyear"), let cb = onSighting else { return }
+        guard !dark, let t = showTime, t > 3, t < 60 else { return }
+        if encore == nil, t > 20, idleSeconds < 600, inView > 0.1 { sawParty() }          // (a Mac left on by itself has not seen it)
+        guard !seenSlots.contains("newyear"), let cb = onSighting else { return }
         seenSlots.insert("newyear"); cb("newyear.midnight")
     }
     /// where on Earth the sky is drawn for (degrees north and east, from the time zone)

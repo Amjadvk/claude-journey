@@ -68,6 +68,7 @@ final class Fireworks {
         add(70.6, 0.00, 0.90, .willow, amber, nil, 1.5)
         return c.sorted { $0.t < $1.t }
     }()
+    private static let encore = midnight.filter { $0.kind != .tick }
     /// from the first small rocket's start until the last smoke is gone
     static let midnightRuns = -13.0 ... 88.0
 
@@ -91,10 +92,10 @@ final class Fireworks {
     /// what is in the air this moment, and its light: rgb all of it together (1: one large shell at its brightest), and where that comes from
     struct Air { var shells: [FireworkShell], smoke: [FireworkSmoke], light: V3, from: V3, site: Site }
 
-    /// The great ones at midnight over the lake.
-    static func midnight(at T: Double, _ site: Site) -> Air? {
+    /// The great ones at midnight over the lake. `late`: for whoever was away then, on another day and without the countdown.
+    static func midnight(at T: Double, late: Bool = false, _ site: Site) -> Air? {
         guard midnightRuns.contains(T) else { return nil }
-        return air(midnight, Float(T), site, salt: 0)
+        return air(late ? encore : midnight, Float(T), site, salt: 0)
     }
     /// The villages' own: every five minutes of both evenings, every minute in the first quarter of an hour of the year.
     static func evening(at T: Double, dark: Float, _ site: Site) -> Air? {

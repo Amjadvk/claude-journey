@@ -143,7 +143,7 @@ final class Perch {
     private func begin(_ p: Phase) { phase = p; t = 0 }
 
     private func mayGo() -> Bool {
-        allowed && desk.on && world.perches && !world.travelling && world.doze < 0.1 && world.greet < 0.01 && home.seen && home.awake > 0.4
+        allowed && desk.on && world.perches && !world.travelling && world.encore == nil && world.doze < 0.1 && world.greet < 0.01 && home.seen && home.awake > 0.4
             && world.idleSeconds < 90 && pet < 0.1
     }
 

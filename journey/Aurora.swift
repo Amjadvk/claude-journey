@@ -111,8 +111,8 @@ final class AuroraStop: Stop {
     private lazy var fireInLake = try? Fireworks.Brush(gpu, format: GPU.hdr, samples: 1, depth: false)
     private lazy var fireInSky = try? Fireworks.Brush(gpu, "Lake")
     private func fireworks(shown: Float) -> Fireworks.Air? {
-        guard let T = shared.world.newYear, shown > 0.01 else { return nil }
-        return Fireworks.midnight(at: T, Fireworks.Site(middle: V3(-20, 0, -720), along: V3(205, 0, -30), low: 130, high: 325, size: 1.18, shown: shown))
+        guard let T = shared.world.showTime, shown > 0.01 else { return nil }
+        return Fireworks.midnight(at: T, late: shared.world.encore != nil, Fireworks.Site(middle: V3(-20, 0, -720), along: V3(205, 0, -30), low: 130, high: 325, size: 1.18, shown: shown))
     }
 
     private func view(_ size: V2, _ phase: Phase) -> View {
@@ -211,7 +211,7 @@ final class AuroraStop: Stop {
         pose.look = V2(0.35 * sinf(t * 0.083) + 0.15 * gaze, 0.05 + 0.6 * gaze + 0.08 * sinf(t * 0.19))
         // it sits like a teddy bear, its legs out in front of it on the blanket; leaning back or nodding off, they stay where they lie
         pose = shared.activity(pose, plan: plan, t: t)
-        if party > 0, let T = shared.world.newYear.map({ Float($0) }) {       // half turned to them, looking up; at midnight both arms go up
+        if party > 0, let T = shared.world.showTime.map({ Float($0) }) {       // half turned to them, looking up; at midnight both arms go up
             let cheer = smooth(-0.15, 0.2, T) * (1 - smooth(5.0, 6.4, T)), last = smooth(68, 68.4, T) * (1 - smooth(74, 76, T)), glad = max(cheer, last)
             pose.yaw += 0.62 * party
             pose.pitch -= 0.13 * party

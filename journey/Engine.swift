@@ -305,6 +305,13 @@ final class Journey {
     }
     /// after a jump from the menu the itinerary waits until this time before taking over again
     private var overrideUntil: Double = -1
+    /// somebody has just chosen where to be
+    var chosen: Bool { scheduled && wall < overrideUntil }
+    /// it stays where it is for now, whatever the day's route says
+    var held = false
+    /// the next trip is a short one, as on the tour
+    private var brisk = false
+    func backToTheDay() { held = false; overrideUntil = -1 }
 
     init(arrives: [Channel], leaves: [Channel], nightOnly: [Bool]? = nil) {
         count = arrives.count; self.arrives = arrives; self.leaves = leaves
@@ -464,7 +471,8 @@ final class Journey {
         wanted = nil
         target = t
         fading = leaves[index] != arrives[t]
-        duration = fading ? min(travel, 9) : (touring ? min(travel, 34) : travel)
+        duration = fading ? min(travel, 9) : (touring || brisk ? min(travel, 34) : travel)
+        brisk = false
         travelP = 0; clock = 0
         willVisit?(t, leg)
     }
@@ -480,6 +488,8 @@ final class Journey {
             } else { travelP = p }
         } else if let w = wanted {
             begin(to: w.to, leg: w.leg)
+        } else if held {
+            return
         } else if touring {
             if clock >= Self.tourStay { if tour.isEmpty { endTour() } else { begin(to: tour.removeFirst()) } }
         } else if scheduled && !deterministic {
@@ -505,8 +515,9 @@ final class Journey {
         }
     }
     /// travel to a chosen place (seamless if the route allows, otherwise through black)
-    func go(to i: Int) {
+    func go(to i: Int, brisk: Bool = false) {
         guard i >= 0 && i < count else { return }
+        self.brisk = brisk
         touring = false; tour = []
         if scheduled { overrideUntil = nextChange(after: wall) }
         if travelP != nil, i == target { return }          // (that is where we are going)
@@ -914,6 +925,7 @@ final class Engine {
         world.gravity = stops[journey.index].gravity
         world.perches = stops[journey.index].perches
         world.step(dt: f)
+        lateShow(f)
         shared.stir.step(dt: f)
         shared.settle.step(dt: f, place: journey.index)
         captionClock += f
@@ -924,6 +936,32 @@ final class Engine {
             a.update(current: currentName, next: journey.travelP != nil ? nextName : nil,
                      mix: journey.travelP == nil ? 0 : smooth(0.35, 0.85, p), world: world, wet: pondWet)
         }
+    }
+
+    // ---- the New Year's fireworks for whoever was away at midnight -------------------------------
+    /// Once, in the first week of January: when somebody is at the Mac again, the journey goes to the lake, waits there until enough of the
+    /// desktop can be seen, and lets off the great ones. Then the day's route goes on.
+    private var here: Float = 0, clear: Float = 0, fetched = false, showing = false
+    private func lateShow(_ dt: Float) {
+        guard journey.scheduled, !frozen else { return }
+        let there = journey.index == Place.aurora && journey.travelP == nil
+        if world.encore != nil {
+            if !there || journey.touring { world.endEncore(); journey.held = false; fetched = false; showing = false; tell("sent on") }
+            return
+        }
+        if showing { showing = false; if fetched { journey.backToTheDay() }; journey.held = false; fetched = false; tell("over") }
+        guard world.owesParty, !journey.touring, !journey.closed.contains(Place.aurora) else { journey.held = false; fetched = false; here = 0; return }
+        journey.held = there && fetched
+        here = !world.dark && world.idleSeconds < 240 ? here + dt : 0
+        clear = there && world.inView >= 0.3 && !world.perch.busy ? clear + dt : 0
+        guard here > 4, journey.travelP == nil, !journey.waiting else { return }
+        if there {
+            if clear > 1.5 { world.startEncore(); journey.held = true; showing = true; tell("begins") }
+        } else if !journey.chosen, world.idleSeconds < 30 { fetched = true; journey.go(to: Place.aurora, brisk: true); tell("to the lake") }
+    }
+    private func tell(_ what: String) {
+        guard JourneyView.logging || knobs.has("UNDRESSED") else { return }
+        FileHandle.standardError.write(String(format: "late show: %@ at %.0f s, hat %@\n", what, simTime, world.partyHat ? "on" : "off").data(using: .utf8)!)
     }
 
     // ---- captions: the place's name fades in softly, bottom left, after arriving ----------------
