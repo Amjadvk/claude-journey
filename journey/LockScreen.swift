@@ -111,7 +111,7 @@ enum LockScreen {
                 restartAgent()
                 UserDefaults.standard.set(build, forKey: key)
                 NSLog("LockScreen: re-registered for build \(build)")
-            } else { register(onlyIfMissing: true) }
+            } else if register(onlyIfMissing: true) { restartAgent() }
             return
         }
         do { try enable(); UserDefaults.standard.set(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "", forKey: "lockAgentBuild"); NSLog("LockScreen: re-applied at launch") } catch { NSLog("LockScreen: re-apply failed: \(error)") }
@@ -127,13 +127,27 @@ enum LockScreen {
         p.waitUntilExit()
         return (p.terminationStatus, out)
     }
-    /// Makes sure macOS knows the extension inside this copy of the app, and that it's enabled.
-    static func register(onlyIfMissing: Bool = false) {
-        if onlyIfMissing, run("/usr/bin/pluginkit", ["-m", "-i", provider]).1.contains(provider) { return }
+    /// Makes sure macOS knows the extension inside this copy of the app, and that it's enabled. Another copy of the app
+    /// on this Mac (an old download, a test build) carries the same extension, and macOS may take that one: then an old
+    /// version runs on the lock screen, with its old faults. The installed app takes the others off macOS's list (their
+    /// files stay). True: macOS's list was changed, and WallpaperAgent has to read it again.
+    @discardableResult
+    static func register(onlyIfMissing: Bool = false) -> Bool {
+        let mine = extensionURL.path, known = copies(), installed = Bundle.main.bundlePath.hasPrefix("/Applications/")
+        if onlyIfMissing, installed ? known == [mine] : !known.isEmpty { return false }
+        // (its own record goes too: one made while the app was being replaced has no version)
+        for path in known where installed || path == mine { run("/usr/bin/pluginkit", ["-r", path]) }
         run("/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister",
             ["-f", "-R", "-trusted", Bundle.main.bundlePath])
-        run("/usr/bin/pluginkit", ["-a", extensionURL.path])
+        run("/usr/bin/pluginkit", ["-a", mine])
         run("/usr/bin/pluginkit", ["-e", "use", "-i", provider])
+        return true
+    }
+    /// where macOS has seen the extension
+    private static func copies() -> [String] {
+        run("/usr/bin/pluginkit", ["-m", "-A", "-D", "-v", "-i", provider]).1.split(separator: "\n").compactMap { line in
+            line.firstIndex(of: "/").map { line[$0...].trimmingCharacters(in: .whitespaces) }
+        }.filter { $0.hasSuffix(".appex") }
     }
     /// WallpaperAgent only reads the store when it starts; launchd restarts it straight away.
     private static func restartAgent() { run("/usr/bin/killall", ["-9", "WallpaperAgent"]) }

@@ -11,7 +11,7 @@ time on the GPU. Created By Amjad.
 ## Build
 
 ```bash
-APP_VERSION=3.1.0 ./build-journey.sh          # dist/Clawper.app (universal, signed)
+APP_VERSION=3.4.0 ./build-journey.sh          # dist/Clawper.app (universal, signed)
 ./build-saver.sh "$PWD/dist/Clawper.saver"
 ```
 
@@ -19,5 +19,5 @@ The build also copies `STORE.md` and `CHANGELOG.md` next to the app for QStore. 
 `./bin/qstore check dist/Clawper.app` from the QStore checkout, then publish from the QStore app.
 Raise `APP_VERSION` for each release; the build number is a timestamp, so it always goes up.
 
-Test frames: `ClaudeJourney --snapshot <place 0-6> -1 <seconds> out.png [w h quality]`.
+Test frames: `ClaudeJourney --snapshot <place 0-9> -1 <seconds> out.png [w h quality]`.
 The icon comes from the studio scene; see `tools/make-icon.swift`.

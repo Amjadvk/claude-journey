@@ -92,19 +92,25 @@ inline float vc_density(float3 P, constant VCloudU& U, texture3d<float> N, bool 
   q.xz += U.wind.xy * U.wind.z * U.camPos.w;
   float weather = N.sample(vcS, float3(q.x / 30000.0, q.z / 30000.0, 0.37)).b;
   float cov = U.ambTop.w;
-  float c = 0.72 - 0.42 * cov;                              // the weather field sits around 0.5
-  float local = sstep(c - 0.05, c + 0.12, weather);
+  float c = 0.703 - 0.42 * cov;                              // the weather field sits around 0.5
+  float local = sstep(c - 0.055, c + 0.135, weather);
   if (local <= 0.0) return 0.0;
   // cumulus: a flat base, swelling, a rounded top (taller where the weather is thick)
   float topH = 0.45 + 0.55 * local;
-  float hg = sstep(0.0, 0.08, h) * (1.0 - sstep(topH * 0.55, topH, h));
+  float hg = sstep(0.0, 0.14, h) * (1.0 - sstep(topH * 0.45, topH, h));
   q.y += U.camPos.w * 1.5;                                  // slowly boiling
-  float b = N.sample(vcS, q * float3(1.0 / 3200.0, 1.0 / 2400.0, 1.0 / 3200.0)).r;
+  float b = N.sample(vcS, q * float3(1.0 / 3700.0, 1.0 / 2650.0, 1.0 / 3700.0)).r;
   float d = saturate((b - (1.0 - local * hg)) / max(local * hg, 0.05));
   if (detail && d > 0.0) {
-    float w = N.sample(vcS, q * (1.0 / 700.0) + float3(0.3, 0.1, 0.7)).g;
-    d = saturate((d - w * 0.38 * (1.0 - 0.5 * h)) / (1.0 - w * 0.38));
+    // frayed by the wind: broad wisps, then fine ones, curled and drawn out sideways; most where the cloud is thin
+    float w = N.sample(vcS, q * (1.0 / 1100.0) + float3(0.3, 0.1, 0.7)).g;
+    float3 c = q + float3(260.0, 90.0, 200.0) * (w - 0.5);
+    w = w * 0.55 + N.sample(vcS, c * float3(1.0 / 420.0, 1.0 / 300.0, 1.0 / 420.0)).g * 0.45;
+    float e = w * 0.47 * (1.0 - 0.55 * d);
+    d = saturate((d - e) / (1.0 - e));
   }
+  // vapour, not a solid: it thins out toward its edges instead of ending there
+  d = pow(d, 1.3);
   return d * U.sunCol.w;
 }
 
@@ -131,7 +137,8 @@ inline float4 vc_march(float3 ro, float3 rd, float2 px, constant VCloudU& U, tex
   float cosT = dot(rd, L);
   float phase = mix(vc_hg(cosT, 0.62), vc_hg(cosT, -0.15), 0.35) * 12.566;   // 1 = isotropic
   float silver = 1.0 + U.view.z * pow(saturate(cosT), 8.0);
-  const float SIG = 0.035;            // extinction per metre at density 1
+  const float SIG = 0.0105;            // extinction per metre at density 1, toward the eye
+  const float SIGL = 0.021;           // and toward the sun
   float sunA = 0.0, skyA = 0.0;
   float T = 1.0;
   float dSum = 0.0, wSum = 0.0;
@@ -150,11 +157,11 @@ inline float4 vc_march(float3 ro, float3 rd, float2 px, constant VCloudU& U, tex
       sl *= 2.6;
     }
     // light that has scattered many times inside the cloud keeps going much further (a second, softer octave)
-    float Tl = exp(-SIG * od * 0.6) + 0.45 * exp(-SIG * od * 0.12);
-    float powder = 1.0 - exp(-SIG * 2.0 * d * 120.0);
+    float Tl = exp(-SIGL * od * 0.6) + 0.45 * exp(-SIGL * od * 0.12);
+    float powder = 1.0 - exp(-8.4 * d);
     float hgt = saturate((P.y - base) / (top - base));
-    float amb = mix(0.45, 1.0, sstep(0.0, 1.0, hgt)) * mix(0.6, 1.0, exp(-od * SIG * 0.08));
-    float sun = Tl * mix(phase * silver, 1.0, 0.25) * mix(1.0, powder, 0.6);
+    float amb = mix(0.45, 1.0, sstep(0.0, 1.0, hgt)) * mix(0.6, 1.0, exp(-od * SIGL * 0.08));
+    float sun = Tl * mix(phase * silver, 1.0, 0.25) * mix(1.0, powder, 0.2);
     float sT = exp(-SIG * d * dt);
     sunA += T * sun * (1.0 - sT);
     skyA += T * amb * (1.0 - sT);

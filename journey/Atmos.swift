@@ -15,12 +15,13 @@ final class Atmosphere {
     /// fragment slots the scenes read the sky from
     static let bufIndex = 10, skyIndex = 10, transIndex = 11
     /// JOURNEY_SKY=old draws every place with its original hand-made sky (for comparing)
-    static let enabled = ProcessInfo.processInfo.environment["JOURNEY_SKY"] != "old"
+    static let enabled = knobs["SKY"] != "old"
 
     private let gpu: GPU
     private let transPSO, msPSO, skyPSO: MTLRenderPipelineState
     let trans, ms, sky: MTLTexture
     private var madeFor: V2 = V2(-1, -1)   // (aerosol, ozone) the fixed tables were made with
+    private var skyFor = V3()              // the sun the sky was made with
     private(set) var frame = AtmosS()
 
     init(gpu: GPU) throws {
@@ -59,10 +60,12 @@ final class Atmosphere {
         if simd_distance(key, madeFor) > 0.01 {
             pass(cmd, trans, transPSO, u, [])
             pass(cmd, ms, msPSO, u, [trans])
-            madeFor = key
+            madeFor = key; skyFor = V3()
         }
         u.k = V4(madeFor.x, madeFor.y, 0.3, 0)
-        pass(cmd, sky, skyPSO, u, [trans, ms])
+        // (the sun goes this far in less than half a second: a step a tenth of what can be seen, even at dusk)
+        let to = V3(u.sun.x, u.sun.y, u.sun.z)
+        if simd_distance(to, skyFor) > 3e-5 { pass(cmd, sky, skyPSO, u, [trans, ms]); skyFor = to }
         frame = look
         frame.sun = V4(simd_normalize(sun), look.sun.w)
         frame.tint.w = madeFor.x
@@ -84,6 +87,12 @@ final class Atmosphere {
         e.setFragmentTexture(trans, index: Atmosphere.transIndex)
         e.setVertexBytes(&f, length: MemoryLayout<AtmosS>.stride, index: Atmosphere.bufIndex)
         e.setVertexTexture(sky, index: Atmosphere.skyIndex)
+    }
+
+    func bind(_ e: MTLComputeCommandEncoder) {
+        var f = frame
+        e.setBytes(&f, length: MemoryLayout<AtmosS>.stride, index: Atmosphere.bufIndex)
+        e.setTexture(sky, index: Atmosphere.skyIndex)
     }
 
     /// Sunlight left after crossing the atmosphere toward a sun at `elevation` radians, seen from the valley: the

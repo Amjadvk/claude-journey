@@ -7,9 +7,10 @@ final class SpaceStop: Stop {
     let name = "Deep Space"
     let arrives = Channel.up
     let leaves = Channel.down
+    let pivot: Float = 6, gravity: Float = 0.25
     private let gpu: GPU
     private let shared: SharedObjects
-    private let bgPSO: MTLRenderPipelineState
+    private let bgPSO, starPSO: MTLRenderPipelineState
     private let nebula: MTLTexture
     private let asteroid: RockMesh
     private let dustVB: MTLBuffer
@@ -23,24 +24,25 @@ final class SpaceStop: Stop {
         self.gpu = gpu
         self.shared = shared
         bgPSO = try gpu.pso("fsq_vs", "space_bg_fs")
+        starPSO = try gpu.pso("space_star_vs", "star_fs", blend: .additive)
         asteroid = buildRockMesh(gpu: gpu, subdiv: 4, seed: 11.2, rough: 0.7) { $0 }
 
         // bake the nebula / galaxy panorama once
         let n = quality.nebula
-        nebula = gpu.tex(n, n / 2, GPU.hdr, [.renderTarget, .shaderRead], .private)
+        let picture = gpu.tex(n, n / 2, GPU.hdr, [.renderTarget, .shaderRead], .private)
+        nebula = picture
         let bake = try gpu.pso("fsq_vs", "neb_bake_fs", samples: 1, depth: false)
-        if let cmd = gpu.queue.makeCommandBuffer() {
+        gpu.once("nebula", pieces: 16) { cmd, k in
             let rp = MTLRenderPassDescriptor()
-            rp.colorAttachments[0].texture = nebula
-            rp.colorAttachments[0].loadAction = .dontCare
+            rp.colorAttachments[0].texture = picture
+            rp.colorAttachments[0].loadAction = k == 0 ? .dontCare : .load
             rp.colorAttachments[0].storeAction = .store
             if let e = cmd.makeRenderCommandEncoder(descriptor: rp) {
+                e.setScissorRect(MTLScissorRect(x: 0, y: n / 32 * k, width: n, height: n / 32))
                 e.setRenderPipelineState(bake)
                 e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
                 e.endEncoding()
             }
-            cmd.commit()
-            cmd.waitUntilCompleted()
         }
 
         var rng = Rng(4242)
@@ -59,6 +61,14 @@ final class SpaceStop: Stop {
         }
         for i in 0..<dust.count { dust[i].col.w = 2 }
         dustVB = gpu.buf(dust); dustCount = dust.count
+    }
+
+    /// which part of the real sky lies behind it this time
+    private var sky = NightSky.turn(ra: 5.5, dec: 1, to: V3(-0.22, 0.10, -1), roll: 0.35)
+    func prepare(_ visit: Visit) {
+        guard visit.seed != 0 else { return }
+        let s = NightSky.sights[Int(visit.r(11) * 8.99)]
+        sky = NightSky.turn(ra: s.x, dec: s.y, to: V3(-0.22, 0.10, -1), roll: (visit.r(12) - 0.5) * 1.2)
     }
 
     func step(dt: Float) { t += dt }
@@ -127,6 +137,12 @@ final class SpaceStop: Stop {
         e.setFragmentBytes(&cam, length: MemoryLayout<Cam>.stride, index: 1)
         e.setFragmentTexture(nebula, index: 0)
         e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+
+        // the real stars, turning slowly with the nebula, behind the planet and its rings
+        let a = cam.p2.x, R = M3(rows: [V3(cosf(a), 0, sinf(a)), V3(0, 1, 0), V3(-sinf(a), 0, cosf(a))]) * sky
+        var su = StarU(turn: R, bright: 1.1, haze: 0, twinkle: 0)
+        su.ball = V4(cam.p0.x - cam.camPos.x, cam.p0.y - cam.camPos.y, cam.p0.z - cam.camPos.z, cam.p0.w)
+        shared.sky.draw(e, cam: &cam, u: &su, pso: starPSO)
 
         shared.drawPoints(e, buffer: dustVB, count: dustCount, cam: &cam)
     }

@@ -120,7 +120,7 @@ inline float3 applyFog(float3 col, float3 wpos, constant Cam& C, constant Rig& R
   return mix(col, R.fog.rgb, 1.0 - exp(-dist * R.fog.w));
 }
 
-// Soft caustic net on surfaces under water (the Deep, the koi pond).
+// Soft caustic net on surfaces under water (the Deep).
 inline float deep_caustic(float2 xz, float t) {
   float2 cq = xz * 0.8 + float2(t * 0.05, -t * 0.03);
   float cn = 1.0 - abs(vnoise(cq) * 2.0 - 1.0);

@@ -24,123 +24,6 @@ inline float3 spx_milkyway(float3 d, float3 bandN, float gain) {
   return col * gain;
 }
 
-inline float3 spx_stars(float3 d, float t, float px, float k) {
-  float3 c = starField(d, 120.0, t, 0.22, 10.0, px);
-  c += starField(d, 280.0, t, 0.07, 2.2, px);
-  c += starField(d, 560.0, t, 0.035, 0.7, px) * 0.6;
-  return c * k;
-}
-
-// ============================================================================ A: planetrise
-// p0 = planet centre xyz, w radius; p1.x = cloud drift angle. Planet radius 60 ~ Earth, so 1 unit ~ 106 km.
-
-constant float3 SPA_BR = float3(0.615, 1.43, 3.51);   // Rayleigh per unit
-constant float  SPA_BM = 0.8;                           // Mie per unit
-constant float  SPA_HR = 0.0755, SPA_HM = 0.0113, SPA_TOP = 0.62;
-
-fragment float4 spx_a_bake_fs(FSOut in [[stage_in]]) {
-  float3 d = spx_uvDir(ndcToUV(in.ndc));
-  return float4(spx_milkyway(d, normalize(float3(0.25, 0.9, 0.36)), 0.55), 1.0);
-}
-
-inline float2 spa_density(float3 x, float3 P, float R) {
-  float h = max(length(x - P) - R, 0.0);
-  return float2(exp(-h / SPA_HR), exp(-h / SPA_HM));
-}
-
-// optical depth from x toward the sun (x inside the atmosphere); huge if the planet is in the way
-inline float2 spa_lightDepth(float3 x, float3 L, float3 P, float R) {
-  float2 hp = sphere(x, L, P, R);
-  if (hp.x > 0.0) return float2(1e4);
-  float2 ha = sphere(x, L, P, R + SPA_TOP);
-  float len = max(ha.y, 0.0);
-  float ds = len / 6.0;
-  float2 od = float2(0.0);
-  for (int i = 0; i < 6; i++) od += spa_density(x + L * (ds * (float(i) + 0.5)), P, R) * ds;
-  return od;
-}
-
-inline float3 spa_trans(float2 od) { return exp(-(SPA_BR * od.x + SPA_BM * 1.1 * od.y)); }
-
-fragment float4 spx_a_bg_fs(FSOut in [[stage_in]], constant Cam& C [[buffer(1)]], texture2d<float> sky [[texture(0)]]) {
-  float t = C.camPos.w;
-  float3 ro = C.camPos.xyz;
-  float3 d = viewRay(in.ndc, C);
-  float3 L = C.sunDir.xyz;
-  float3 P = C.p0.xyz;
-  float R = C.p0.w;
-  float px = C.viewport.w;
-  float3 sunI = float3(22.0, 21.0, 19.5);
-
-  float2 hp = sphere(ro, d, P, R);
-  float2 ha = sphere(ro, d, P, R + SPA_TOP);
-  bool hitP = hp.x > 0.0;
-
-  float3 col;
-  if (!hitP) {
-    col = sky.sample(linWrap, spx_lonlatUV(d)).rgb + spx_stars(d, t, px, 1.0);
-    col += shootingStars(in.ndc, t, C.viewport) * 0.6;
-    float mu = dot(d, L);
-    col += float3(2.4, 2.1, 1.7) * pow(saturate(mu), 60000.0) * 80.0;
-  } else {
-    float3 x = ro + d * hp.x;
-    float3 n = normalize(x - P);
-    float a = C.p1.x;
-    float3 nr = float3(n.x * cos(a) - n.z * sin(a), n.y, n.x * sin(a) + n.z * cos(a));
-    float3 q = nr * 34.0;
-    float3 w = float3(fbm3(q * 0.5 + 1.3, 4), fbm3(q * 0.5 + 8.1, 4), fbm3(q * 0.5 + 4.7, 4));
-    float cl = fbm3(q + w * 3.0, 7);
-    float cover = sstep(0.47, 0.72, cl) * (0.55 + 0.45 * sstep(0.3, 0.7, w.y));
-    float thin = sstep(0.40, 0.55, fbm3(q * 2.6 + w * 2.0 + 3.0, 5)) * 0.25;
-    cover = saturate(cover + thin * (1.0 - cover));
-    float land = sstep(0.60, 0.64, fbm3(nr * 7.0 + 11.0, 6));
-    float3 ocean = float3(0.006, 0.018, 0.04);
-    float3 ground = mix(float3(0.06, 0.05, 0.035), float3(0.03, 0.045, 0.02), fbm3(nr * 30.0, 4));
-    float3 alb = mix(mix(ocean, ground, land), float3(0.72, 0.74, 0.78), cover);
-    float ndl = dot(n, L);
-    float3 Tsun = spa_trans(spa_lightDepth(x + n * 0.002, L, P, R));
-    float3 surf = alb * saturate(ndl) * Tsun * sunI * 0.32;
-    float3 h = normalize(L - d);
-    float glint = pow(saturate(dot(n, h)), 600.0) * (1.0 - land) * (1.0 - cover) * sstep(0.0, 0.1, ndl);
-    surf += Tsun * sunI * glint * 0.35;
-    // night side: faint airglow-lit cloud tops and the odd lightning flash
-    float night = 1.0 - sstep(-0.12, 0.05, ndl);
-    surf += alb * float3(0.16, 0.2, 0.3) * night;
-    float cell = hash3i(int3(floor(nr * 220.0)), uint(t * 3.0) & 0xffffu);
-    float3 fc = fract(nr * 220.0) - 0.5;
-    float flash = step(0.9997, cell) * exp(-dot(fc, fc) * 18.0) * cover * night;
-    surf += float3(0.5, 0.55, 0.75) * flash * 0.6;
-    col = surf;
-  }
-
-  // single scattering through the atmosphere shell
-  if (ha.y > 0.0) {
-    float t0 = max(ha.x, 0.0);
-    float t1 = hitP ? hp.x : ha.y;
-    float ds = (t1 - t0) / 16.0;
-    float2 od = float2(0.0);
-    float3 sR = float3(0.0), sM = float3(0.0);
-    float3 glow = float3(0.0);
-    for (int i = 0; i < 16; i++) {
-      float3 x = ro + d * (t0 + ds * (float(i) + 0.5));
-      float2 dn = spa_density(x, P, R) * ds;
-      od += dn;
-      float3 T = spa_trans(od + spa_lightDepth(x, L, P, R));
-      sR += dn.x * T;
-      sM += dn.y * T;
-      // the thin green airglow layer at ~95 km, seen edge-on above the night limb
-      float hh = length(x - P) - R;
-      glow += float3(0.10, 0.32, 0.14) * exp(-pow((hh - 0.9) / 0.05, 2.0)) * ds;
-    }
-    float mu = dot(d, L);
-    float pR = 0.0597 * (1.0 + mu * mu);
-    float g = 0.76;
-    float pM = 0.1193 * ((1.0 - g * g) * (1.0 + mu * mu)) / ((2.0 + g * g) * pow(1.0 + g * g - 2.0 * g * mu, 1.5));
-    float3 Tv = spa_trans(od);
-    col = col * Tv + sunI * (sR * SPA_BR * pR + sM * SPA_BM * pM) + glow * 0.5;
-  }
-  return float4(col, 1.0);
-}
 
 // ============================================================================ B: inside a nebula
 // The volume is baked once: rgb = light reaching us, a = how much of the far starlight gets through.
@@ -219,7 +102,7 @@ fragment float4 spx_b_bg_fs(FSOut in [[stage_in]], constant Cam& C [[buffer(1)]]
   float3 d = viewRay(in.ndc, C);
   float px = C.viewport.w;
   float4 neb = sky.sample(linWrap, spx_lonlatUV(d));
-  float3 col = neb.rgb + spx_stars(d, t, px, 0.8) * neb.a;
+  float3 col = neb.rgb;
   // the cluster itself: a few dozen hot young stars with faint diffraction spikes
   float3 sd = normalize(SPB_STAR);
   float3 su = normalize(cross(sd, float3(0.0, 1.0, 0.0)));
@@ -263,7 +146,8 @@ inline float spc_ringDensity(float rr, float az) {
   return saturate(d);
 }
 
-fragment float4 spx_c_bg_fs(FSOut in [[stage_in]], constant Cam& C [[buffer(1)]], texture2d<float> sky [[texture(0)]]) {
+fragment float4 spx_c_bg_fs(FSOut in [[stage_in]], constant Cam& C [[buffer(1)]], texture2d<float> sky [[texture(0)]],
+                            constant StarU& U [[buffer(3)]], texture2d<float> band [[texture(1)]]) {
   float t = C.camPos.w;
   float3 ro = C.camPos.xyz;
   float3 d = viewRay(in.ndc, C);
@@ -274,7 +158,7 @@ fragment float4 spx_c_bg_fs(FSOut in [[stage_in]], constant Cam& C [[buffer(1)]]
   float3 A = normalize(C.p1.xyz);
   float3 sunI = C.sunCol.rgb;
 
-  float3 col = sky.sample(linWrap, spx_lonlatUV(d)).rgb + spx_stars(d, t, px, 0.9);
+  float3 col = star_milky(d, band, U) * (0.25 + 1.05 * sstep(-0.03, 0.02, d.y));
   col += shootingStars(in.ndc, t, C.viewport) * 0.5;
   float mu = dot(d, L);
   col += float3(2.4, 2.1, 1.7) * pow(saturate(mu), 2400.0) * 60.0 + float3(0.5, 0.42, 0.34) * pow(saturate(mu), 60.0) * 0.25;

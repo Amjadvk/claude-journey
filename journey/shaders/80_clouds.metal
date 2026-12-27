@@ -1,345 +1,261 @@
-// Above the Clouds: a little hot-air balloon drifting over an endless sea of cloud tops, distant
-// peaks poking through, lit by the real time of day.
-// Cam: sunDir xyz = light (sun or moon), w night; sunCol rgb light colour, w altitude darkening (travel);
-//      p0 rgb zenith, w drift clock; p1 rgb horizon, w sun-disc level;
-//      p2 rgb cloud shade colour, w birds progress (<0 = none); p3 xyz sun direction, w moon level.
+// The hot-air balloon and the sky it hangs in (place 5; the land below it is in 81 to 84_valley_*).
+//   clouds_dome        the sky by day, evening and night; clouds_moon, clouds_starlight
+//   clouds_balloon     cloth, wicker, leather, burner and lantern
 
-constant float CLOUDS_TILE = 150.0;      // metres per repeat of the cumulus detail
-constant float CLOUDS_MACRO = 1180.0;    // metres per repeat of the slow rolling swell
-constant float CLOUDS_BASE = -42.0;
-constant float CLOUDS_AMPM = 20.0;
-constant float CLOUDS_AMPD = 16.0;
+struct CloudsU {
+  float4 right, up, fwd;        // the view; w of right and up: the tangents of the half angles; w of fwd: time (s)
+  float4 eye;                   // where we are (m); w what is left of the light while travelling into the dark
+  float4 light;                 // toward the sun or the moon; w how high the sun stands
+  float4 lightCol;              // its colour; w night 0…1
+  float4 amb;                   // the night sky's own light
+  float4 hor;                   // the colour of the night's horizon; w dusk 0…1
+};
+
+// ------------------------------------------------------------------ the sky
+inline float3 clouds_dome(float3 d, constant CloudsU& U, constant AtmosS& A, texture2d<float> SV) {
+  float night = U.lightCol.w;
+  float h = max(d.y, 0.0);
+  float3 c = float3(0.0);
+  if (night < 0.999) {
+    c = atmos_sky(float3(d.x, max(d.y, 0.004), d.z), A, SV);
+    // we are high up: the air thins and the blue deepens overhead
+    c *= mix(float3(1.0), float3(0.36, 0.55, 0.86), sstep(0.0, 0.55, h));
+    // evening and dawn: rose rather than brass, and the pink belt opposite the sun
+    float dusk = U.hor.w;
+    c *= 1.0 + 4.6 * sstep(0.07, -0.13, U.light.w);        // the eye opens up as the sun goes
+    float away = saturate(0.5 - 0.5 * dot(normalize(d.xz + 1e-5), normalize(A.sun.xz + 1e-5)));
+    c *= mix(float3(1.0), float3(1.05, 0.93, 1.03), max(dusk, 0.6 * sstep(0.70, 0.25, U.light.w)));
+    // the blue hour
+    float blue = sstep(0.01, -0.07, U.light.w) * (1.0 - night);
+    c += blue * mix(mix(float3(0.42, 0.17, 0.13), float3(0.13, 0.085, 0.17), sqrt(away)), float3(0.035, 0.060, 0.17), pow(sstep(-0.02, 0.45, h), 0.55));
+    c += dusk * float3(0.16, 0.066, 0.072) * (0.35 + 0.65 * away) * exp(-pow((h - 0.10) / 0.13, 2.0));
+    // The low sun's orange times the high air's blue would be brown: so the brightness stays as it is, and the colour goes from
+    // burning orange at the horizon over rose to slate blue overhead, all of it within the part of the sky that is in view.
+    float set = sstep(0.01, -0.07, U.light.w), low = max(dusk, set);
+    if (low > 0.0) {
+      float x = h + min(0.30 * (away - 0.32), 0.05) + 0.06 * set + 0.10 * sstep(0.4, 1.0, night);                 // (further up on the sun's side)
+      float3 hue = mix(mix(float3(2.15, 0.56, 0.24), float3(1.76, 0.67, 0.70), sstep(0.02, 0.12, x)), float3(0.58, 0.99, 2.30), sstep(0.06, 0.27, x));
+      c = mix(c, hue * dot(c, float3(0.3, 0.6, 0.1)) * mix(1.65 + 0.7 * set, 1.0, sstep(0.0, 0.22, h)), 0.88 * low);
+    }
+  }
+  float3 n = mix(U.hor.rgb, U.amb.rgb * 0.55, pow(sstep(-0.02, 0.6, h), 0.6));
+  return c * (1.0 - night * night) + n * night;
+}
+
+inline float3 clouds_ray(float2 ndc, constant CloudsU& U) {
+  return normalize(U.fwd.xyz + U.right.xyz * (ndc.x * U.right.w) + U.up.xyz * (ndc.y * U.up.w));
+}
+
 constant float3 CLOUDS_MOON = float3(0.3326, 0.2010, -0.9214);
-constexpr sampler clouds_smp(filter::linear, mip_filter::linear, address::repeat);
-
-// ------------------------------------------------------------------ bake: tiling cumulus heightfield
-inline float clouds_th(int2 c, int P, uint salt) {
-  int2 w = ((c % P) + P) % P;
-  return hash3i(int3(w.x, w.y, 0), salt);
+// how much of the stars there is to see toward d (night: how dark it is, alt: how far up into the dark the balloon has climbed)
+inline float clouds_starlight(float3 d, float night, float alt) {
+  return max(sstep(0.3, 1.0, night), alt * alt) * sstep(-0.005, 0.2, d.y);
 }
-inline float clouds_tnoise(float2 p, int P, uint salt) {
-  float2 i = floor(p);
-  float2 f = p - i;
-  float2 u = f * f * (3.0 - 2.0 * f);
-  int2 c = int2(i);
-  float a = clouds_th(c, P, salt), b = clouds_th(c + int2(1, 0), P, salt);
-  float d = clouds_th(c + int2(0, 1), P, salt), e = clouds_th(c + int2(1, 1), P, salt);
-  return mix(mix(a, b, u.x), mix(d, e, u.x), u.y);
-}
-// round cumulus domes: the highest of the caps around each point (creases where they meet)
-inline float clouds_domes(float2 p, int P, uint salt) {
-  float2 i = floor(p);
-  float2 f = p - i;
-  float best = 0.0;
-  for (int y = -1; y <= 1; y++) {
-    for (int x = -1; x <= 1; x++) {
-      int2 c = int2(i) + int2(x, y);
-      float2 o = float2(clouds_th(c, P, salt), clouds_th(c, P, salt + 7u)) * 0.8 + 0.1;
-      float r = 0.6 + 0.5 * clouds_th(c, P, salt + 13u);
-      float2 d = float2(x, y) + o - f;
-      float q = saturate(1.0 - dot(d, d) / (r * r));
-      float v = sqrt(q) * r;
-      float k = 0.12, hh = max(k - abs(best - v), 0.0) / k;
-      best = max(best, v) + hh * hh * k * 0.25;     // smooth max: soft creases between domes
-    }
+inline float3 clouds_moon(float3 d, float phase, float px, constant CloudsU& U) {
+  const float R = 0.0135;
+  float mu = dot(d, CLOUDS_MOON);
+  float a = acos(clamp(mu, -1.0, 1.0));
+  float lit = 0.5 - 0.5 * cos(phase * 6.2831853);
+  float3 c = float3(0.12, 0.155, 0.23) * (0.35 + 0.65 * lit) * (exp(-a * 13.0) * 0.55 + exp(-a * 60.0) * 0.8);
+  if (a < R * 1.6) {
+    // drawn round on the screen, not stretched toward the corner as a wide view would
+    float3 p = d / dot(d, U.fwd.xyz) - CLOUDS_MOON / dot(CLOUDS_MOON, U.fwd.xyz);
+    float2 q = float2(dot(p, U.right.xyz), dot(p, U.up.xyz)) / (R * 1.08);
+    float r2 = dot(q, q);
+    float3 n = float3(q, sqrt(saturate(1.0 - r2)));
+    float sun = saturate(dot(n, float3(sin(phase * 6.2831853), 0.0, -cos(phase * 6.2831853))) * 3.0);
+    float seas = sstep(0.42, 0.66, fbmN(q * 1.7 + 5.0, 4));
+    float in1 = 1.0 - sstep(1.0 - 2.0 * px / R, 1.0, sqrt(r2));
+    c = mix(c, float3(1.25, 1.22, 1.12) * (1.0 - 0.38 * seas) * (0.012 + sun) * (0.75 + 0.25 * n.z), in1);
   }
-  return best;
-}
-fragment float4 clouds_bake_fs(FSOut in [[stage_in]]) {
-  float2 uv = ndcToUV(in.ndc);
-  float d = 0.50 * clouds_domes(uv * 4.0, 4, 101u) + 0.30 * clouds_domes(uv * 9.0, 9, 151u)
-          + 0.10 * clouds_domes(uv * 21.0, 21, 211u) + 0.04 * clouds_tnoise(uv * 50.0, 50, 307u)
-          + 0.03 * clouds_tnoise(uv * 120.0, 120, 331u);
-  d = saturate(d / 1.1);
-  float m = 0.55 * clouds_tnoise(uv * 3.0, 3, 401u) + 0.30 * clouds_tnoise(uv * 7.0, 7, 503u)
-          + 0.15 * clouds_tnoise(uv * 15.0, 15, 601u);
-  return float4(d, saturate(m), 0.0, 1.0);
+  return c;
 }
 
-// ------------------------------------------------------------------ sky
-constant float4 CLOUDS_PEAKS[6] = { float4(-0.50, 0.046, 0.22, 1.0), float4(-0.30, 0.024, 0.12, 2.0),
-                                    float4(0.10, 0.016, 0.13, 3.0), float4(0.47, 0.030, 0.19, 4.0),
-                                    float4(-1.55, 0.045, 0.30, 5.0), float4(1.60, 0.032, 0.26, 6.0) };
-// elevation of the far mountain silhouette; `smooth` = the same without the craggy detail (for lighting)
-inline float clouds_ridge(float az, bool smooth) {
-  float e = -0.01;
-  for (int k = 0; k < 6; k++) {
-    float4 P = CLOUDS_PEAKS[k];
-    float x = abs(az - P.x) / P.z;
-    if (x < 1.0) {
-      float s = pow(1.0 - x, 1.6);
-      float n = smooth ? 0.5 : vnoise(float2(az * 30.0, P.w * 7.0)) * 0.75 + vnoise(float2(az * 110.0, P.w * 3.0)) * 0.25;
-      e = max(e, P.y * s * (0.82 + 0.36 * n) - 0.006);
-    }
-  }
-  return e;
-}
+// ------------------------------------------------------------------ the balloon
+// pos.w material: 0 cloth, 1 wicker, 2 leather, 3 rope, 4 metal, 5 flame, 6 canvas, 7 the lantern's glass; nrm.w: how far up the cloth
+struct CloudsObjU { float4x4 model; float4 params; };   // x burner, y which colours, z extra haze, w lantern
+struct CloudsOut { float4 pos [[position]]; float3 wpos; float3 n; float3 lp; float3 ln; float mat [[flat]]; float up; };
 
-// colour along the horizon (also used as the haze far out over the cloud sea)
-inline float3 clouds_horizon(float3 d, constant Cam& C) {
-  float3 S = C.p3.xyz;
-  float mu = saturate(dot(normalize(float3(d.x, 0.0, d.z) + 1e-5), normalize(float3(S.x, 0.0, S.z) + 1e-5)));
-  float3 col = C.p1.rgb;
-  col += C.sunCol.rgb * (0.10 * pow(mu, 3.0) + 0.22 * pow(mu, 18.0)) * C.p1.w * sstep(-0.35, 0.05, S.y);
-  float mm = saturate(dot(normalize(float3(d.x, 0.0, d.z) + 1e-5), normalize(float3(CLOUDS_MOON.x, 0.0, CLOUDS_MOON.z))));
-  col += float3(0.020, 0.028, 0.045) * pow(mm, 6.0) * C.p3.w;
-  return col;
-}
+constant float CLOUDS_MOUTH = 1.42;    // the mouth's height above the basket floor
+constant float CLOUDS_GORES = 16.0;
 
-inline float3 clouds_sky(float3 d, constant Cam& C) {
-  float t = C.camPos.w;
-  float h = d.y;
-  float night = C.sunDir.w, alt = C.sunCol.w;
-  float3 hor = clouds_horizon(d, C);
-  float3 col = mix(hor, C.p0.rgb, pow(sstep(-0.01, 0.55, h), 0.55));
-  float3 S = C.p3.xyz;
-  float mu = dot(d, S);
-  float sunV = C.p1.w;
-  col += C.sunCol.rgb * (0.06 * pow(saturate(mu), 5.0) + 0.30 * pow(saturate(mu), 60.0)) * sunV;
-  col += C.sunCol.rgb * float3(4.0, 3.4, 3.0) * sstep(0.99990, 0.99995, mu) * sunV;
-  float mm = dot(d, CLOUDS_MOON);
-  float mv = C.p3.w;
-  col += float3(0.10, 0.13, 0.20) * (0.25 * pow(saturate(mm), 24.0) + pow(saturate(mm), 400.0)) * mv;
-  col += float3(1.1, 1.12, 1.2) * sstep(0.99990, 0.99994, mm) * mv;
-
-  // distant peaks poking up out of the cloud sea
-  float az = atan2(d.x, -d.z);
-  float px = C.viewport.w;
-  if (h > -0.03 && h < 0.06) {
-    float e = clouds_ridge(az, false);
-    if (h < e + 2.0 * px) {
-      float de = clouds_ridge(az + 0.01, true) - clouds_ridge(az - 0.01, true);
-      float sAz = atan2(S.x, -S.z);
-      // the face turned toward the light's side catches it; a soft blend across the ridge line
-      float lit = saturate(0.5 - de / 0.004 * sign(sAz - az + 1e-4) * 0.5);
-      float snow = sstep(0.35, 0.9, h / max(e, 1e-3));
-      float3 shadeC = C.p2.rgb * 0.7;
-      float3 litC = C.sunCol.rgb * mix(0.08, 0.22, snow) + C.p2.rgb * 0.6;
-      float3 m = mix(shadeC, litC, lit * (1.0 - 0.5 * night));
-      m = mix(m, hor, 0.38 + 0.3 * (1.0 - sstep(0.0, 0.02, h)));
-      col = mix(col, m, 1.0 - sstep(e - px, e + px, h));
-    }
-  }
-
-  // a skein of birds now and then
-  float bp = C.p2.w;
-  if (bp >= 0.0) {
-    float2 head = float2(mix(-0.12, 0.52, bp), 0.10 + 0.025 * sin(bp * 2.5));
-    if (az > head.x - 0.09 && az < head.x + 0.012 && abs(h - head.y) < 0.045) {
-      float a = 0.0;
-      float sz = 0.0056;
-      for (int i = 0; i < 9; i++) {
-        float k = float((i + 1) / 2);
-        float side = (i % 2 == 0) ? 1.0 : -1.0;
-        float fi = float(i);
-        float2 b = head + float2(-k * 0.0092, side * k * 0.0052)
-                 + float2(sin(t * 0.7 + fi * 1.7), sin(t * 0.9 + fi * 2.3)) * 0.0005;
-        float2 q = (float2(az, h) - b) / sz;
-        if (abs(q.x) < 1.1 && abs(q.y) < 1.0) {
-          float flap = sin(t * 5.5 + fi * 1.3);
-          float wy = (0.45 * flap + 0.15) * abs(q.x) - 0.2 * q.x * q.x * (1.0 - flap);
-          float th = mix(0.16, 0.05, saturate(abs(q.x)));
-          float dd = abs(q.y - wy);
-          a = max(a, (1.0 - sstep(th, th + 0.12, dd)) * (1.0 - sstep(0.9, 1.1, abs(q.x))));
-        }
-      }
-      float env = sstep(0.0, 0.08, bp) * (1.0 - sstep(0.92, 1.0, bp));
-      col = mix(col, hor * 0.30 + C.p2.rgb * 0.2, a * 0.8 * env * (1.0 - 0.8 * night));
-    }
-  }
-
-  // rising out of the atmosphere (travel): the sky deepens toward black space
-  col = mix(col, float3(0.0015, 0.002, 0.007), alt * sstep(-0.1, 0.25, h));
-  float sa = max(night, alt * alt) * sstep(-0.005, 0.2, h) * (1.0 - 0.5 * sunV * (1.0 - alt));
-  if (sa > 0.001) {
-    col += (starField(d, 95.0, t, 0.3, 6.0, px) + starField(d, 210.0, t, 0.12, 1.6, px)) * sa;
-  }
-  return col;
-}
-
-inline float clouds_H(float2 xz, float lod, texture2d<float> T, float2 drift) {
-  float d = T.sample(clouds_smp, (xz + drift) / CLOUDS_TILE, level(lod)).r;
-  float m = T.sample(clouds_smp, (xz + drift * 0.55) / CLOUDS_MACRO + 0.37, level(max(lod - 2.97, 0.0))).g;
-  float swell = sstep(0.22, 0.78, m);
-  return CLOUDS_BASE + CLOUDS_AMPM * (swell - 0.5) + CLOUDS_AMPD * d * mix(0.3, 1.0, swell);
-}
-
-fragment float4 clouds_sky_fs(FSOut in [[stage_in]], constant Cam& C [[buffer(1)]], texture2d<float> T [[texture(0)]]) {
-  float3 rd = viewRay(in.ndc, C);
-  float3 sky = clouds_sky(rd, C);
-  if (rd.y > -0.0006) return float4(sky, 1.0);
-
-  float3 ro = C.camPos.xyz;
-  float2 drift = float2(1.3, 0.35) * C.p0.w;
-  float yTop = CLOUDS_BASE + CLOUDS_AMPM * 0.5 + CLOUDS_AMPD;
-  float yBot = CLOUDS_BASE - CLOUDS_AMPM * 0.5;
-  float t0 = (yTop - ro.y) / rd.y;
-  float t1 = min((yBot - ro.y) / rd.y, 9000.0);
-  if (t0 > 9000.0) return float4(sky, 1.0);
-  float pxA = C.viewport.w;
-  float lodK = log2(pxA * 1024.0 / CLOUDS_TILE) + 0.6 + 0.5 * log2(1.0 / max(-rd.y, 0.04));
-  // relief search in equal height slices (more of them close by, where tops are big on screen).
-  // When the ray skims close over a dome between two samples, that stretch is searched finer, so
-  // dome silhouettes don't pick up stair steps from tops the coarse search jumped over.
-  const int NS = t0 < 260.0 ? 48 : 30;
-  float dt = (t1 - t0) / float(NS);
-  float slab = (yTop - yBot) / float(NS);
-  float tp = t0, fp = 1.0, th = -1.0;
-  for (int i = 1; i <= NS; i++) {
-    float tt = t0 + dt * float(i);
-    float3 p = ro + rd * tt;
-    float f = p.y - clouds_H(p.xz, max(0.0, lodK + log2(tt)), T, drift);
-    if (f >= 0.0 && min(f, fp) < slab * 1.6) {
-      for (int k = 1; k <= 3; k++) {
-        float ts = tp + dt * float(k) * 0.25;
-        float3 q = ro + rd * ts;
-        float fs = q.y - clouds_H(q.xz, max(0.0, lodK + log2(ts)), T, drift);
-        if (fs < 0.0) { tt = ts; f = fs; break; }
-        tp = ts; fp = fs;
-      }
-    }
-    if (f < 0.0) {
-      float a = tp, b = tt, fa = fp, fb = f;
-      for (int k = 0; k < 4; k++) {
-        float m = a + (b - a) * fa / (fa - fb);
-        float3 q = ro + rd * m;
-        float fm = q.y - clouds_H(q.xz, max(0.0, lodK + log2(m)), T, drift);
-        if (fm < 0.0) { b = m; fb = fm; } else { a = m; fa = fm; }
-      }
-      th = a + (b - a) * fa / (fa - fb);
-      break;
-    }
-    tp = tt; fp = f;
-  }
-  if (th < 0.0) return float4(sky, 1.0);
-
-  // ---- shade the cloud top
-  float3 P = ro + rd * th;
-  float lod = max(0.0, lodK + log2(th));
-  float e = max(0.6, max(th * pxA * 3.0, exp2(lod) * CLOUDS_TILE / 1024.0 * 3.0));
-  float h0 = clouds_H(P.xz, lod, T, drift);
-  float hx = clouds_H(P.xz + float2(e, 0.0), lod, T, drift);
-  float hz = clouds_H(P.xz + float2(0.0, e), lod, T, drift);
-  float3 N = normalize(float3(h0 - hx, e, h0 - hz));
-  float3 L = C.sunDir.xyz;
-  float3 Ls = normalize(float3(L.x, max(L.y, 0.05), L.z));
-  float2 Lxz = normalize(Ls.xz + 1e-5);
-  float slope = Ls.y / max(length(Ls.xz), 1e-3);
-  float sh = 1.0;
-  for (int k = 1; k <= 5; k++) {
-    float dd = 2.5 * pow(2.3, float(k));
-    float hk = clouds_H(P.xz + Lxz * dd, max(lod, log2(dd * 1024.0 / CLOUDS_TILE) - 3.0), T, drift);
-    float occ = hk - (P.y + slope * dd);
-    sh = min(sh, saturate(1.0 - occ / (1.5 + dd * 0.12)));
-  }
-  float hN = saturate((P.y - yBot) / (yTop - yBot));
-  float ao = mix(0.40, 1.0, sstep(0.05, 0.85, hN));
-  float ndl = dot(N, Ls);
-  float diff = saturate(ndl * 0.7 + 0.3);
-  float fwd = pow(saturate(dot(rd, Ls)), 5.0);
-  float nv = saturate(dot(N, -rd));
-  float rimK = pow(1.0 - nv, 2.5) * mix(0.55, 1.0, sstep(0.0, 0.15, nv));
-  float3 lightC = C.sunCol.rgb;
-  float fwd2 = pow(saturate(dot(rd, Ls)), 2.0);
-  float top = sstep(0.55, 1.0, hN);
-  float3 col = C.p2.rgb * ao * (0.6 + 0.4 * N.y)
-             + lightC * 0.30 * diff * sh * mix(0.45, 1.0, ao)
-             + lightC * (0.25 * fwd2 + 0.9 * fwd) * rimK * (0.25 + 0.75 * sh) * mix(0.5, 1.0, top)
-             + C.p0.rgb * 0.22 * saturate(N.y);
-  // aerial perspective: far tops dissolve into the horizon glow
-  float3 hzC = clouds_horizon(rd, C);
-  float fog = 1.0 - exp(-th * 0.00045);
-  fog = max(fog, sstep(-0.06, -0.002, rd.y) * 0.92);
-  col = mix(col, hzC, fog);
-  col = mix(col, float3(0.0015, 0.002, 0.007), C.sunCol.w);
-  return float4(col, 1.0);
-}
-
-// ------------------------------------------------------------------ the balloon (envelope, basket, ropes)
-// pos.w material: 0 envelope, 1 wicker, 2 leather rim, 3 rope, 4 burner, 5 flame
-struct CloudsObjU { float4x4 model; float4 params; };   // x burner glow, y palette, z extra haze
-struct CloudsOut { float4 pos [[position]]; float3 wpos; float3 n; float3 lp; float mat; };
-
-constant float CLOUDS_MOUTH = 1.22;    // envelope mouth height above the basket floor
-
-vertex CloudsOut clouds_obj_vs(const device MVert* V [[buffer(0)]], uint vid [[vertex_id]],
-                               constant Cam& C [[buffer(1)]], constant CloudsObjU& U [[buffer(2)]]) {
-  MVert m = V[vid];
+inline CloudsOut clouds_place(MVert m, constant Cam& C, constant CloudsObjU& U) {
   CloudsOut o;
+  if (int(m.pos.w + 0.5) == 5) {
+    // the flame: longer the harder it burns, licking about
+    float h = max(m.pos.y - 1.27, 0.0), b = U.params.x, t = C.camPos.w;
+    m.pos.xz *= 0.45 + 0.55 * b;
+    m.pos.xz += float2(sin(t * 19.0 + h * 22.0), cos(t * 23.0 + h * 17.0)) * 0.05 * h * (0.4 + b);
+    m.pos.y = 1.27 + h * (0.30 + 0.75 * b) * (1.0 + 0.10 * sin(t * 31.0));
+  }
   float4 w = U.model * float4(m.pos.xyz, 1.0);
   o.wpos = w.xyz;
   o.pos = C.viewProj * w;
   o.n = (U.model * float4(m.nrm.xyz, 0.0)).xyz;
+  o.ln = m.nrm.xyz;
   o.lp = m.pos.xyz;
   o.mat = m.pos.w;
+  o.up = m.nrm.w;
   return o;
+}
+vertex CloudsOut clouds_obj_vs(const device MVert* V [[buffer(0)]], uint vid [[vertex_id]], constant Cam& C [[buffer(1)]], constant CloudsObjU& U [[buffer(2)]]) {
+  return clouds_place(V[vid], C, U);
+}
+
+// a soft line of half width w around d = 0, never thinner than the pixels can show
+inline float clouds_line(float d, float w) {
+  float px = fwidth(d);
+  float k = max(w, px * 0.8);
+  return (1.0 - sstep(k - px * 0.7, k + px * 0.7, abs(d))) * min(1.0, w / k);
+}
+
+// woven willow: x and y along the wall; returns the height's slope (xy) and how open it is to the light (z)
+inline float3 clouds_weave(float2 p) {
+  const float2 cell = float2(0.040, 0.0165);
+  float2 q = p / cell;
+  float row = floor(q.y);
+  float over = cos(3.14159 * (q.x + row));                 // the withy passes in front of one stake and behind the next
+  float fy = fract(q.y) - 0.5;
+  float round = sqrt(saturate(1.0 - 3.6 * fy * fy));
+  float h = round * (0.62 + 0.38 * over);
+  float dx = -round * 0.38 * 3.14159 * sin(3.14159 * (q.x + row)) * 0.42;
+  float dy = -3.6 * fy / max(round, 0.35) * (0.62 + 0.38 * over) * 0.55;
+  float keep = 1.0 - sstep(0.35, 0.9, max(fwidth(q.x) * 2.0, fwidth(q.y)));
+  return float3(dx * keep, dy * keep, mix(0.62, mix(0.30, 1.0, h), keep));
+}
+
+inline float4 clouds_balloon(CloudsOut in, bool front, constant Cam& C, constant CloudsObjU& U, constant Rig& R) {
+  float3 N = normalize(in.n), V = normalize(C.camPos.xyz - in.wpos), L = C.sunDir.xyz;
+  int mat = int(in.mat + 0.5);
+  bool inside = mat == 0 && dot(N, V) < 0.0;
+  float3 Lc = C.sunCol.rgb, lp = in.lp;
+  float burn = U.params.x, lamp = U.params.w;
+  float3 alb = float3(0.5), emis = float3(0.0);
+  float ao = 1.0, gloss = 0.0, shine = 30.0;
+  const float3 fire = float3(1.0, 0.50, 0.17);
+
+  if (mat != 0) Lc = mix(Lc, float3(1.03, 1.0, 0.94) * dot(Lc, float3(0.30, 0.60, 0.10)), 0.50 * R.rimDir.w);
+  if (mat == 0) {
+    float phi = atan2(lp.z, lp.x);
+    float gx = (phi / 6.2831853 + 0.5) * CLOUDS_GORES, g = floor(gx), f = gx - g;
+    float u = in.up;
+    // ours is teal and navy; the others are red, saffron, blue or plum
+    const float3 A[5] = { float3(0.045, 0.21, 0.225), float3(0.45, 0.10, 0.07), float3(0.72, 0.36, 0.06), float3(0.06, 0.17, 0.42), float3(0.215, 0.072, 0.130) };
+    const float3 B[5] = { float3(0.030, 0.050, 0.115), float3(0.20, 0.045, 0.05), float3(0.36, 0.10, 0.04), float3(0.03, 0.06, 0.20), float3(0.085, 0.030, 0.070) };
+    const float3 D[5] = { float3(0.82, 0.40, 0.095), float3(0.85, 0.62, 0.30), float3(0.80, 0.70, 0.45), float3(0.85, 0.75, 0.40), float3(0.85, 0.50, 0.40) };
+    int kind = clamp(int(U.params.y + 0.5), 0, 4);
+    float3 cream = float3(0.80, 0.72, 0.58), teal = A[kind], navy = B[kind], saffron = D[kind];
+    float tri = abs(f - 0.5) * 2.0;                          // 1 on the tapes, 0 in the middle of a gore
+    float e = fwidth(u) * 0.8 + 1e-5;
+    // (the seam between two colours melts over one pixel; measured round the axis, where the angle has no jump)
+    float round2 = fmod(gx, 2.0), inOdd = 0.5 - min(abs(round2 - 1.5), 2.0 - abs(round2 - 1.5));
+    float eg = CLOUDS_GORES / 6.2831853 * length(fwidth(lp.xz)) / max(length(lp.xz), 0.02) * 0.6 + 1e-5;
+    alb = mix(cream, teal, sstep(-eg, eg, inOdd));
+    // round the widest part: a navy band edged with points, a saffron zigzag in it
+    float lo = u - (0.440 - 0.030 * tri), hi = u - (0.655 + 0.030 * tri);
+    alb = mix(alb, saffron, sstep(-e, e, lo) * (1.0 - sstep(-e, e, hi)));
+    alb = mix(alb, navy, sstep(-e, e, lo - 0.014) * (1.0 - sstep(-e, e, hi + 0.014)));
+    float zig = abs(u - (0.548 + 0.040 * (tri - 0.5))) - 0.0135;
+    alb = mix(alb, cream, 1.0 - sstep(-e, e, zig));
+    // the crown, and the scoop that can take the heat
+    alb = mix(alb, navy, sstep(-e, e, u - (0.905 - 0.035 * tri)));
+    alb = mix(alb, float3(0.055, 0.050, 0.052), 1.0 - sstep(-e, e, u - 0.092));
+    // each gore is sewn from panels; tapes run down the seams
+    float rows = u * 22.0;
+    float seam = clouds_line(fract(rows + 0.5) - 0.5, 0.035);
+    float tape = clouds_line(min(f, 1.0 - f), 0.016);
+    alb *= 1.0 - 0.20 * seam;
+    alb = mix(alb, alb * 0.55 + 0.02, tape);
+    // the cloth is never quite smooth: long soft folds along the pull, more of them beside the tapes
+    float2 q = float2(gx * 5.0, u * 9.0);
+    float w0 = vnoise(q), wx = vnoise(q + float2(0.35, 0.0)) - w0, wy = vnoise(q + float2(0.0, 0.35)) - w0;
+    float3 T = normalize(float3(-lp.z, 0.0, lp.x));
+    float3 tw = normalize((U.model * float4(T, 0.0)).xyz), bw = normalize(cross(N, tw));
+    N = normalize(N + tw * wx * 0.34 * (0.4 + 0.6 * tri) + bw * wy * 0.14);
+    if (inside) N = -N;
+    ao = 1.0 - 0.10 * seam;
+    // what the burner throws up inside shows through the cloth, all the way to the crown
+    float3 b = lp - float3(0.0, CLOUDS_MOUTH - 0.05, 0.0);
+    float near = 1.0 / (0.55 + dot(b, b) * 0.42);
+    emis = (alb * 0.85 + alb * alb * 0.6) * fire * burn * near * (0.86 + 0.14 * w0) * (1.0 - 0.4 * tape) * (0.40 + 1.5 * C.sunDir.w);
+    // and so does the sun: through one side, faintly through both
+    float th = saturate(-dot(N, L));
+    emis += alb * sqrt(alb) * Lc * (0.42 * th + 0.07);
+  } else {
+    if (!front && dot(N, V) < 0.0) N = -N;
+    float2 wall = abs(in.ln.x) > abs(in.ln.z) ? float2(lp.z, lp.y) : float2(lp.x, lp.y);
+    float3 tl = abs(in.ln.x) > abs(in.ln.z) ? float3(0.0, 0.0, 1.0) : float3(1.0, 0.0, 0.0);
+    float3 tw = normalize((U.model * float4(tl, 0.0)).xyz), uw = normalize((U.model * float4(0.0, 1.0, 0.0, 0.0)).xyz);
+    // inside the basket it gets dark toward the floor
+    bool within = max(abs(lp.x), abs(lp.z)) < 0.43 && lp.y < 0.45;
+    if (mat == 1) {
+      float3 k = clouds_weave(wall);
+      N = normalize(N - tw * k.x - uw * k.y);
+      float tone = vnoise(float2(wall.x * 9.0, floor(lp.y / 0.0165) * 3.7));
+      alb = mix(float3(0.30, 0.165, 0.070), float3(0.46, 0.28, 0.125), tone);
+      ao = k.z;
+      gloss = 0.10; shine = 18.0;
+      // two darker courses, as basket makers like them
+      float band = sstep(0.004, 0.0, abs(lp.y - 0.335) - 0.024) + sstep(0.004, 0.0, abs(lp.y - 0.115) - 0.016);
+      alb = mix(alb, float3(0.15, 0.065, 0.030), 0.8 * band);
+    } else if (mat == 2) {
+      float grain = vnoise3(lp * 90.0);
+      alb = float3(0.155, 0.072, 0.036) * (0.82 + 0.36 * grain);
+      gloss = 0.32; shine = 22.0;
+      // stitches along the padded rim
+      if (lp.y > 0.44 && lp.y < 0.56) {
+        float s = abs(fract(wall.x * 26.0) - 0.5);
+        float st = clouds_line(lp.y - 0.462, 0.0035) * sstep(0.36, 0.30, s);
+        alb = mix(alb, float3(0.62, 0.48, 0.30), st * 0.8);
+      }
+    } else if (mat == 3) {
+      alb = float3(0.50, 0.40, 0.27);
+    } else if (mat == 4) {
+      alb = float3(0.115, 0.105, 0.10);
+      gloss = 0.7; shine = 40.0;
+    } else if (mat == 6) {
+      alb = float3(0.26, 0.19, 0.115) * (0.85 + 0.3 * vnoise3(lp * 60.0));
+    } else if (mat == 7) {
+      alb = float3(0.25, 0.20, 0.12);
+      emis = float3(1.0, 0.56, 0.20) * (0.10 + 3.4 * lamp);
+    } else {
+      // the flame: blue at its root, white hot, then gold
+      float h = saturate((lp.y - 1.27) / 0.34);
+      alb = float3(0.0);
+      emis = mix(float3(0.5, 0.7, 1.6), mix(mix(float3(3.4, 1.9, 0.7), float3(4.2, 2.9, 1.5), C.sunDir.w), float3(3.2, 1.35, 0.35), h), sstep(0.0, 0.25, h)) * burn * mix(0.42, 1.6, C.sunDir.w);
+      // its upper half is torn into tongues
+      float torn = vnoise(float2(atan2(lp.z, abs(lp.x) - 0.04) * 1.7, lp.y * 13.0 - C.camPos.w * 9.0));
+      if (burn < 0.02 || torn < 1.15 * (h - 0.34)) discard_fragment();
+    }
+    if (within) ao *= mix(0.22, 0.75, saturate(lp.y / 0.45));
+    // light from the burner overhead, and from the lantern on its corner
+    float3 bw = (U.model * float4(0.0, 1.35, 0.0, 1.0)).xyz - in.wpos, lw = (U.model * float4(0.60, 0.66, 0.34, 1.0)).xyz - in.wpos;
+    float bd = dot(bw, bw), ld = dot(lw, lw);
+    emis += alb * ao * fire * (burn * 0.9 * saturate(dot(N, bw) / sqrt(bd) * 0.7 + 0.3) / (0.25 + bd)
+                             + lamp * 0.075 * saturate(dot(N, lw) / sqrt(ld) * 0.75 + 0.25) / (0.030 + ld));
+  }
+
+  float ndl = dot(N, L);
+  float3 col = alb * (Lc * saturate(ndl) * 0.72 * sqrt(ao)
+                    + R.keyCol.rgb * saturate(dot(N, R.keyDir.xyz) * 0.7 + 0.3) * 0.62 * ao
+                    + mix(R.ambBot.rgb, R.ambTop.rgb, N.y * 0.5 + 0.5) * ao);
+  float nv = saturate(dot(N, V));
+  float edge = pow(1.0 - nv, 4.0) * saturate(dot(-V, L) * 0.6 + 0.4);
+  col += Lc * edge * (alb * 0.8 + 0.02) * 0.45 * ao;
+  if (gloss > 0.0) {
+    float3 H = normalize(L + V);
+    col += Lc * gloss * 0.16 * pow(saturate(dot(N, H)), shine) * ao;
+    // the sky mirrored, faintly
+    col += mix(R.ambBot.rgb, R.ambTop.rgb, saturate(reflect(-V, N).y * 0.5 + 0.5)) * gloss * 0.12 * (0.3 + pow(1.0 - nv, 3.0)) * ao;
+  }
+  col += emis;
+  float dist = distance(C.camPos.xyz, in.wpos);
+  col = mix(col, R.fog.rgb, saturate(1.0 - exp(-dist * R.fog.w) + U.params.z));
+  col = mix(col, float3(0.0015, 0.002, 0.007), C.sunCol.w * 0.85);
+  return float4(col, 1.0);
 }
 
 fragment float4 clouds_obj_fs(CloudsOut in [[stage_in]], bool front [[front_facing]], constant Cam& C [[buffer(1)]],
                               constant CloudsObjU& U [[buffer(2)]], constant Rig& R [[buffer(3)]]) {
-  float3 N = normalize(in.n);
-  if (!front) N = -N;
-  float3 V = normalize(C.camPos.xyz - in.wpos);
-  float3 L = C.sunDir.xyz;
-  float3 Lc = C.sunCol.rgb;
-  float3 lp = in.lp;
-  int mat = int(in.mat + 0.5);
-  float burn = U.params.x;
-  float3 alb = float3(0.5);
-  float trans = 0.0, gloss = 0.0;
-  float3 emis = float3(0.0);
-  float yEnv = lp.y - CLOUDS_MOUTH;
-  if (mat == 0) {
-    float phi = atan2(lp.z, lp.x);
-    float g = floor((phi / 6.2831853 + 0.5) * 12.0);
-    bool odd = fmod(g, 2.0) > 0.5;
-    float3 a = U.params.y < 0.5 ? float3(0.10, 0.25, 0.24) : float3(0.36, 0.17, 0.19);
-    float3 b = float3(0.74, 0.66, 0.52);
-    alb = odd ? a : b;
-    float band = sstep(1.08, 1.12, yEnv) * (1.0 - sstep(1.40, 1.44, yEnv));
-    alb = mix(alb, U.params.y < 0.5 ? float3(0.050, 0.070, 0.12) : float3(0.12, 0.22, 0.24), band);
-    alb = mix(alb, float3(0.06, 0.05, 0.05), 1.0 - sstep(0.24, 0.28, yEnv));   // scorch-proof skirt
-    // load tapes along the seams between gores
-    float seam = abs(fract((phi / 6.2831853 + 0.5) * 12.0) - 0.5);
-    alb *= mix(0.80, 1.0, sstep(0.0, 0.03, 0.5 - seam));
-    trans = 0.55;
-    // the burner lights the fabric from inside, strongest low down
-    emis += alb * float3(1.0, 0.52, 0.22) * burn * 0.8 * (1.0 - sstep(0.1, 1.6, yEnv));
-  } else if (mat == 1) {
-    // wicker weave, low contrast so it never shimmers
-    float u = lp.x + lp.z;
-    float wv = sin(lp.y * 150.0) * sin(u * 70.0 + floor(lp.y * 150.0 / 3.14159) * 1.57);
-    alb = float3(0.20, 0.12, 0.06) * (0.88 + 0.12 * wv);
-    gloss = 0.05;
-  } else if (mat == 2) {
-    alb = float3(0.10, 0.06, 0.04);
-    gloss = 0.25;
-  } else if (mat == 3) {
-    alb = float3(0.34, 0.30, 0.24);
-  } else if (mat == 4) {
-    alb = float3(0.07, 0.07, 0.075);
-    gloss = 0.6;
-  } else {
-    alb = float3(0.0);
-    emis = float3(3.2, 1.7, 0.7) * burn * burn * 2.0;
-  }
-  float ndl = dot(N, L);
-  float3 col = alb * (Lc * saturate(ndl) * 0.85
-                    + R.keyCol.rgb * saturate(dot(N, R.keyDir.xyz) * 0.8 + 0.2)
-                    + mix(R.ambBot.rgb, R.ambTop.rgb, N.y * 0.5 + 0.5));
-  col += alb * Lc * trans * pow(saturate(-ndl), 1.5) * 0.35;
-  float rimK = pow(1.0 - saturate(dot(N, V)), 3.0) * saturate(dot(-V, L) * 0.6 + 0.4);
-  col += Lc * rimK * (alb * 0.9 + 0.02) * 0.6;
-  if (gloss > 0.0) {
-    float3 H = normalize(L + V);
-    col += Lc * gloss * 0.15 * pow(saturate(dot(N, H)), 30.0);
-  }
-  // the burner glow also warms the basket, ropes and whoever is in it
-  if (mat >= 1 && mat <= 4) col += alb * float3(1.0, 0.55, 0.25) * burn * 0.5 * saturate(N.y * 0.6 + 0.4) / (1.0 + pow(max(lp.y - 0.6, 0.0) - 0.5, 2.0));
-  col += emis;
-  float dist = distance(C.camPos.xyz, in.wpos);
-  float hz = saturate(1.0 - exp(-dist * R.fog.w) + U.params.z);
-  col = mix(col, R.fog.rgb, hz);
-  col = mix(col, float3(0.0015, 0.002, 0.007), C.sunCol.w * 0.85);
-  return float4(col, 1.0);
+  return clouds_balloon(in, front, C, U, R);
 }

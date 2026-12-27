@@ -38,6 +38,23 @@ enum Climate: String, CaseIterable {
         return nil
     }
 
+    /// Where on Earth (degrees north and east), as far as the time zone tells: the stars are drawn for this place.
+    static func position(of zone: String) -> (lat: Double, lon: Double) {
+        if zone == "Asia/Kolkata" || zone == "Asia/Calcutta" { return (15, 77) }      // the zone's city is at the far edge of the country
+        let away = Double(TimeZone(identifier: zone)?.secondsFromGMT() ?? 0) / 240
+        guard let text = try? String(contentsOfFile: "/usr/share/zoneinfo/zone.tab", encoding: .utf8) else { return (30, away) }
+        for line in text.split(separator: "\n") where !line.hasPrefix("#") {
+            let f = line.split(separator: "\t")
+            guard f.count >= 3, f[2] == zone, let cut = f[1].dropFirst().lastIndex(where: { $0 == "+" || $0 == "-" }) else { continue }
+            func degrees(_ s: Substring, _ n: Int) -> Double {
+                let d = s.dropFirst(), v = (Double(d.prefix(n)) ?? 0) + (Double(d.dropFirst(n).prefix(2)) ?? 0) / 60
+                return s.first == "-" ? -v : v
+            }
+            return (degrees(f[1][..<cut], 2), degrees(f[1][cut...], 3))
+        }
+        return (30, away)
+    }
+
     /// The climate guessed from a time zone, and whether its seasons are flipped (southern hemisphere).
     static func guess(zone: String) -> (Climate, south: Bool) {
         guard let lat = latitude(of: zone) else { return (.temperate, false) }
@@ -93,8 +110,8 @@ struct Season {
             s.blossom = k(bump(104, 22))             // kanikonna around Vishu (14 April)
             s.blossomCol = V3(1.0, 0.86, 0.10)   // kanikonna: lemon gold
             s.petals = 0.7 * s.blossom
-            // star lanterns from mid-December to Epiphany
-            if (month == 12 && dayOfMonth >= 12) || (month == 1 && dayOfMonth <= 6) { s.lanterns = 1 }
+            // star lanterns from mid-December to New Year's Day
+            if (month == 12 && dayOfMonth >= 12) || (month == 1 && dayOfMonth == 1) { s.lanterns = 1 }
             s.name = monsoon > 0.45 ? "Monsoon" : retreat > 0.45 ? "Northeast Monsoon" : summer > 0.45 ? "Summer" : "Cool Season"
         case .subtropical:
             let spring = k(bump(85, 50)), summer = k(bump(190, 70)), autumn = k(bump(300, 45)), winter = k(bump(15, 55))
@@ -138,6 +155,8 @@ struct Visit {
     var wet: Float = 0
     /// snow falling this visit
     var snowing = false
+    /// when we get there and when we leave again (seconds since midnight; nil in tests: the visit starts with its first frame)
+    var starts: Double?, ends: Double?
     /// deterministic 0…1 for a given key
     func r(_ key: Int) -> Float {
         hash3i(Int32(truncatingIfNeeded: Int64(bitPattern: seed)), Int32(truncatingIfNeeded: Int64(bitPattern: seed >> 32)), Int32(key))

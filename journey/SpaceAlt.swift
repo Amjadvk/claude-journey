@@ -1,5 +1,5 @@
 // Clawper — the Deep Space stop. Default is c (rings); JOURNEY_SPACE=a|b shows the other candidates.
-//   a  Planetrise: low orbit over an ocean world at dawn, the sun cresting its limb.
+//   a  Home from orbit: over India, by the lights of its towns or by the sun (all of it in SpaceEarth.swift).
 //   b  Nebula: inside a star-forming cloud, dust pillars backlit by a young cluster.
 //   c  Rings: skimming just above a ring plane, a giant planet filling the sky.
 // Same entry/exit channels and mascot drift as the original SpaceStop.
@@ -10,14 +10,18 @@ final class SpaceAltStop: Stop {
     let name = "Deep Space"
     let arrives = Channel.up
     let leaves = Channel.down
+    var pivot: Float { earth?.pivot ?? 6 }
+    let gravity: Float = 0.25
+    private let earth: EarthView?
     private let v: Character
     private let gpu: GPU
     private let shared: SharedObjects
-    private let bgPSO: MTLRenderPipelineState
-    private let sky: MTLTexture
+    // (b and c only)
+    private var bgPSO, starPSO: MTLRenderPipelineState!
+    private var sky: MTLTexture!
     private var rocks: [RockMesh] = []
-    private var dustVB: MTLBuffer
-    private var dustCount: Int
+    private var dustVB: MTLBuffer!
+    private var dustCount = 0
     private var t: Float = 120
     /// what the mascot gets up to this visit
     private var plan = ActivityPlan()
@@ -31,18 +35,20 @@ final class SpaceAltStop: Stop {
         self.v = variant
         self.gpu = gpu
         self.shared = shared
+        earth = variant == "a" ? try EarthView(gpu: gpu, shared: shared, quality: quality) : nil
+        if earth != nil { return }
         bgPSO = try gpu.pso("fsq_vs", "spx_\(variant)_bg_fs")
+        starPSO = try gpu.pso("space_star_vs", "star_fs", blend: .additive)
 
         // bake the far sky once, in strips so no single GPU pass runs long
         let n = variant == "b" ? (quality == .low ? 2048 : 3072) : quality.nebula
-        sky = gpu.tex(n, n / 2, GPU.hdr, [.renderTarget, .shaderRead], .private)
+        let picture = gpu.tex(n, n / 2, GPU.hdr, [.renderTarget, .shaderRead], .private)
+        sky = picture
         let bake = try gpu.pso("fsq_vs", "spx_\(variant)_bake_fs", samples: 1, depth: false)
-        let strips = variant == "b" ? 16 : 1
-        var last: MTLCommandBuffer?
-        for s in 0..<strips {
-            guard let cmd = gpu.queue.makeCommandBuffer() else { break }
+        let strips = 16
+        gpu.once("far sky", pieces: strips) { cmd, s in
             let rp = MTLRenderPassDescriptor()
-            rp.colorAttachments[0].texture = sky
+            rp.colorAttachments[0].texture = picture
             rp.colorAttachments[0].loadAction = s == 0 ? .dontCare : .load
             rp.colorAttachments[0].storeAction = .store
             if let e = cmd.makeRenderCommandEncoder(descriptor: rp) {
@@ -52,30 +58,26 @@ final class SpaceAltStop: Stop {
                 e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
                 e.endEncoding()
             }
-            cmd.commit()
-            last = cmd
         }
-        last?.waitUntilCompleted()
         if variant == "b" {
             // the volume is ray-marched with jitter; soften it so the grain never shows when magnified
             let tmp = gpu.tex(n, n / 2, GPU.hdr, [.renderTarget, .shaderRead], .private)
             let blur = try gpu.pso("fsq_vs", "spx_blur_fs", samples: 1, depth: false)
-            for (src, dst, dir) in [(sky, tmp, SIMD2<Float>(1, 0)), (tmp, sky, SIMD2<Float>(0, 1))] {
-                guard let cmd = gpu.queue.makeCommandBuffer() else { break }
-                let rp = MTLRenderPassDescriptor()
-                rp.colorAttachments[0].texture = dst
-                rp.colorAttachments[0].loadAction = .dontCare
-                rp.colorAttachments[0].storeAction = .store
-                if let e = cmd.makeRenderCommandEncoder(descriptor: rp) {
-                    var d = dir
-                    e.setRenderPipelineState(blur)
-                    e.setFragmentTexture(src, index: 0)
-                    e.setFragmentBytes(&d, length: MemoryLayout<SIMD2<Float>>.stride, index: 0)
-                    e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
-                    e.endEncoding()
+            for (src, dst, dir) in [(picture, tmp, SIMD2<Float>(1, 0)), (tmp, picture, SIMD2<Float>(0, 1))] {
+                gpu.once("softer sky") { cmd, _ in
+                    let rp = MTLRenderPassDescriptor()
+                    rp.colorAttachments[0].texture = dst
+                    rp.colorAttachments[0].loadAction = .dontCare
+                    rp.colorAttachments[0].storeAction = .store
+                    if let e = cmd.makeRenderCommandEncoder(descriptor: rp) {
+                        var d = dir
+                        e.setRenderPipelineState(blur)
+                        e.setFragmentTexture(src, index: 0)
+                        e.setFragmentBytes(&d, length: MemoryLayout<SIMD2<Float>>.stride, index: 0)
+                        e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+                        e.endEncoding()
+                    }
                 }
-                cmd.commit()
-                cmd.waitUntilCompleted()
             }
         }
 
@@ -84,7 +86,7 @@ final class SpaceAltStop: Stop {
         dustVB = gpu.buf(d.dust); dustCount = d.dust.count
     }
 
-    /// The drifting chunks and grains (variant c) or the dust (a, b), laid out from a seed.
+    /// The drifting chunks and grains (variant c) or the dust (b), laid out from a seed.
     private static func layout(variant: Character, seed: UInt64, gpu: GPU, rocks old: [RockMesh] = [])
         -> (rocks: [RockMesh], chunks: [Chunk], dust: [PtI], ringP: V3, ringA: V3) {
         var rng = Rng(seed)
@@ -117,15 +119,10 @@ final class SpaceAltStop: Stop {
                 p += ringA * (-1.3 - simd_dot(p, ringA) + rng.range(-0.15, 0.2))
                 dust.append(PtI(pos: V4(p, 0.004), col: V4(V3(0.9, 0.86, 0.8) * rng.range(0.15, 0.6), 3)))
             }
-        case "b":
+        default:
             for _ in 0..<520 {
                 dust.append(PtI(pos: V4(rng.range(-10, 10), rng.range(-5, 5), -rng.range(1.0, 22), 0.006),
                                 col: V4(V3(1.0, 0.78, 0.6) * rng.range(0.15, 0.55), 2)))
-            }
-        default:
-            for _ in 0..<140 {
-                dust.append(PtI(pos: V4(rng.range(-10, 10), rng.range(-5, 5), -rng.range(2.0, 22), 0.004),
-                                col: V4(V3(0.8, 0.85, 1.0) * rng.range(0.1, 0.35), 2)))
             }
         }
         if dust.isEmpty { dust.append(PtI(pos: V4(0, 0, 0, 0), col: V4(0, 0, 0, 2))) }
@@ -135,9 +132,14 @@ final class SpaceAltStop: Stop {
     /// Each visit: a different stretch of ring and a different moment in the drift.
     private var yawOff: Float = 0
     func prepare(_ visit: Visit) {
+        if let earth { return earth.prepare(visit) }
         plan = ActivityPlan(seed: visit.seed, options: [.nap, .hum, .curious])
         t = 60 + visit.r(1) * 900
         yawOff = (visit.r(2) - 0.5) * 0.08
+        if visit.seed != 0 {
+            let s = NightSky.sights[Int(visit.r(11) * 8.99)]
+            turn = NightSky.turn(ra: s.x, dec: s.y, to: V3(-0.15, 0.14, -1), roll: (visit.r(12) - 0.5) * 1.2)
+        }
         if visit.seed != 0 {
             let d = SpaceAltStop.layout(variant: v, seed: visit.seed, gpu: gpu, rocks: rocks)
             chunks = d.chunks
@@ -145,9 +147,16 @@ final class SpaceAltStop: Stop {
         }
     }
 
-    func step(dt: Float) { t += dt }
+    /// which part of the real sky lies behind it this time
+    private var turn = NightSky.turn(ra: 17.3, dec: -33, to: V3(-0.15, 0.14, -1), roll: 0.4)
+    func prepass(_ cmd: MTLCommandBuffer, size: V2, phase: Phase) { earth?.prepass(cmd, phase: phase) }
+    func step(dt: Float) {
+        if let earth { return earth.step(dt: dt) }
+        t += dt
+    }
 
     func encode(_ e: MTLRenderCommandEncoder, size: V2, phase: Phase) {
+        if let earth { return earth.encode(e, size: size, phase: phase) }
         var offY: Float = 0
         var camPitch: Float = 0
         switch phase {
@@ -160,7 +169,7 @@ final class SpaceAltStop: Stop {
             camPitch = -ease(l / 0.7) * 0.35
         }
         let eye = V3(sinf(t * 0.05) * 0.18, sinf(t * 0.041) * 0.12, 0)
-        let basePitch: Float = v == "a" ? -0.05 : (v == "c" ? 0.03 : 0.01)
+        let basePitch: Float = v == "c" ? 0.03 : 0.01
         let target = eye + dirFrom(yaw: -0.03 + yawOff + sinf(t * 0.02) * 0.02, pitch: basePitch + camPitch) * 10
         let fovy: Float = size.x / size.y < 1.4 ? 0.9 : 0.74
         var cam = Cam()
@@ -168,17 +177,6 @@ final class SpaceAltStop: Stop {
 
         var rig: LightRig
         switch v {
-        case "a":
-            // sun just cresting the limb, low and to the right; the planet below fills the lower frame
-            let L = simd_normalize(V3(0.62, -0.185, -1))
-            cam.sunDir = V4(L, 0)
-            cam.sunCol = V4(2.4, 2.2, 1.95, 0)
-            let R: Float = 60
-            cam.p0 = V4(simd_normalize(V3(-0.07, -1, -0.06)) * (R + 1.4), R)
-            cam.p1 = V4(t * 0.0009, 0, 0, 0)
-            rig = LightRig(keyDir: V4(simd_normalize(V3(0.45, 0.1, 0.6)), 0), keyCol: V4(0.95, 0.78, 0.62, 0),
-                           rimDir: V4(simd_normalize(V3(0.62, -0.05, -0.8)), 0), rimCol: V4(1.6, 0.95, 0.55, 0),
-                           ambTop: V4(0.03, 0.035, 0.05, 0), ambBot: V4(0.05, 0.08, 0.13, 0), fog: V4(0, 0, 0, 0))
         case "b":
             let L = simd_normalize(V3(42, 30, -110))
             cam.sunDir = V4(L, 0)
@@ -228,7 +226,16 @@ final class SpaceAltStop: Stop {
         e.setDepthStencilState(gpu.depthRead)
         e.setFragmentBytes(&cam, length: MemoryLayout<Cam>.stride, index: 1)
         e.setFragmentTexture(sky, index: 0)
+        var su = StarU(turn: turn, bright: v == "b" ? 0.8 : 1.1, haze: v == "c" ? 0.03 : 0, twinkle: 0)
+        e.setFragmentBytes(&su, length: MemoryLayout<StarU>.stride, index: 3)
+        e.setFragmentTexture(shared.sky.milky, index: 1)
         e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+
+        // the real stars, behind the planet, its air and its rings
+        if v != "b" { su.ball = V4(cam.p0.x - cam.camPos.x, cam.p0.y - cam.camPos.y, cam.p0.z - cam.camPos.z, cam.p0.w) }
+        su.more.z = v == "b" ? 2 : 3
+        e.setVertexTexture(sky, index: 0)
+        shared.sky.draw(e, cam: &cam, u: &su, pso: starPSO)
 
         shared.drawPoints(e, buffer: dustVB, count: dustCount, cam: &cam)
     }

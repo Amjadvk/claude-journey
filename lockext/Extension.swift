@@ -36,10 +36,14 @@ private func makeXPC<T: Encodable>(_ className: String, key: String, value: T) -
 import QuartzCore
 import ImageIO
 private final class StillContext {
+    /// one for all screens
+    private static let still: CGImage? = Bundle.main.url(forResource: "still", withExtension: "png")
+        .flatMap { CGImageSourceCreateWithURL($0 as CFURL, nil) }
+        .flatMap { CGImageSourceCreateImageAtIndex($0, 0, [kCGImageSourceShouldCache: false] as CFDictionary) }
     let context: NSObject
     let contextID: UInt32
     let liveKey: String?
-    /// `liveKey` set: a CAMetalLayer over the still runs the live Claude Journey engine (LiveRenderer).
+    /// `liveKey` set: the live Claude Journey engine draws over the still while it can be seen (LiveRenderer).
     init?(liveKey: String? = nil) {
         self.liveKey = liveKey
         guard let cls = NSClassFromString("CAContext") as? NSObject.Type,
@@ -54,22 +58,8 @@ private final class StillContext {
         layer.position = CGPoint(x: 1920, y: 1080)
         layer.contentsGravity = .resizeAspectFill
         layer.backgroundColor = CGColor(red: 0.02, green: 0.03, blue: 0.05, alpha: 1)
-        if let url = Bundle.main.url(forResource: "still", withExtension: "png"),
-           let src = CGImageSourceCreateWithURL(url as CFURL, nil), let img = CGImageSourceCreateImageAtIndex(src, 0, nil) {
-            layer.contents = img
-        } else { log.error("still.png missing from the extension bundle") }
-        if let liveKey, let dev = LiveRenderer.shared.device {
-            let metal = CAMetalLayer()
-            metal.device = dev
-            metal.pixelFormat = .bgra8Unorm_srgb
-            metal.framebufferOnly = true
-            metal.isOpaque = true
-            metal.frame = layer.bounds
-            metal.drawableSize = CGSize(width: 3840, height: 2160)
-            metal.opacity = 0            // revealed by the first live frame; the still shows until then
-            layer.addSublayer(metal)
-            LiveRenderer.shared.attach(metal, key: liveKey)
-        }
+        if let img = StillContext.still { layer.contents = img } else { log.error("still.png missing from the extension bundle") }
+        if let liveKey { LiveRenderer.shared.attach(over: layer, key: liveKey) }
         made.setValue(layer, forKey: "layer")
         context = made
         contextID = (made.value(forKey: "contextId") as? NSNumber)?.uint32Value ?? 0

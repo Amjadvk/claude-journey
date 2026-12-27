@@ -36,7 +36,7 @@ vertex TreeOut tree_vs(const device TreeVert* V [[buffer(0)]], uint vid [[vertex
   wp.xz += wd * bend * (1.0 + wob);
   wp.y -= bend * 0.15;
   if (v.pos.w > 0.5) {
-    float fl = sin(t * (6.0 + 3.0 * v.aux.w) + v.aux.w * 40.0) * 0.035 * (0.3 + str) * s;
+    float fl = sin(t * (2.4 + 1.8 * v.aux.w) + v.aux.w * 40.0) * 0.022 * (0.3 + str) * s;
     wp += n * fl;
   }
   TreeOut o;
@@ -49,39 +49,62 @@ vertex TreeOut tree_vs(const device TreeVert* V [[buffer(0)]], uint vid [[vertex
   return o;
 }
 
-// a clump of pointed leaves on a card (uv in -1…1); returns coverage
-inline float tree_clump(float2 uv, float seed, float aa) {
-  float a = 0.0;
-  for (int i = 0; i < 13; i++) {
-    float fi = float(i);
-    // two rings of small leaves around a few in the middle, each pointing outward
-    float ring = i < 3 ? 0.12 : (i < 8 ? 0.42 : 0.70);
-    float ang = fi * 2.39996 + seed * 6.283;
-    float r = ring * (0.8 + 0.4 * fract(seed * 7.31 + fi * 0.377));
-    float2 c = float2(cos(ang), sin(ang)) * r;
-    float2 dir = normalize(c + float2(cos(seed * 9.0 + fi), sin(seed * 9.0 + fi)) * 0.3);
-    float2 q = uv - c;
-    float2 lq = float2(dot(q, dir), dot(q, float2(-dir.y, dir.x)));
-    float len = 0.25 + 0.06 * fract(seed * 3.7 + fi * 0.61), w = 0.10;
-    float xx = lq.x / len;
-    float d = abs(lq.y) - w * saturate(1.0 - xx * xx);
-    a = max(a, abs(xx) < 1.0 ? sstep(aa, -aa, d) : 0.0);
+// A spray of leaves on a card (uv in -1…1): twigs forking from the lower edge, a pointed leaf at each step, the nearer ones
+// over the others. x cover, y how light the leaf is, zw which way it is tilted.
+inline float4 tree_clump(float2 uv, int seed, float aa) {
+  float4 o = float4(0.0, 0.5, 0.5, 0.5);
+  float front = -1.0;
+  for (int i = 0; i < 46; i++) {
+    float h1 = hash2i(int2(i, seed)), h2 = hash2i(int2(i, seed + 100)), h3 = hash2i(int2(i, seed + 200)), h4 = hash2i(int2(i, seed + 300));
+    // where it grows: along one of five twigs fanning out
+    float twig = (float(i % 5) - 2.0) * 0.50 + (hash2i(int2(i % 5, seed + 400)) - 0.5) * 0.35, along = 0.12 + 0.80 * (float(i / 5) + h1) / 9.5;
+    float2 dir = float2(sin(twig), cos(twig));
+    float2 c = float2(0.0, -0.82) + dir * along * 1.62 + float2(dir.y, -dir.x) * 0.10 * sin(along * 5.0 + twig * 3.0);
+    float side = (i / 5) % 2 == 0 ? 1.0 : -1.0;
+    float a = twig + side * (0.65 + 0.55 * h2);
+    float2 ld = float2(sin(a), cos(a) - 0.25);
+    ld = normalize(ld);
+    float len = (0.20 + 0.11 * h3) * (1.0 - 0.25 * along), w = len * (0.20 + 0.07 * h4);
+    float2 q = uv - c, lq = float2(dot(q, ld), dot(q, float2(-ld.y, ld.x)));
+    float x = lq.x / len;
+    if (x < -0.05 || x > 1.05) continue;
+    float wide = w * sqrt(saturate(x * 4.0)) * pow(saturate(1.0 - x), 0.65);
+    float k = sstep(aa, -aa, abs(lq.y) - wide);
+    if (k > 0.5 && h4 > front) {
+      front = h4;
+      // darker beneath, one half of the leaf lighter than the other, a pale midrib
+      float rib = 1.0 - sstep(0.0, aa * 1.4, abs(lq.y));
+      o.y = saturate(0.24 + 0.52 * h4 + 0.10 * (lq.y > 0.0 ? 1.0 : -1.0) + 0.14 * rib);
+      o.zw = saturate(0.5 + 0.5 * (ld * 0.45 + float2(-ld.y, ld.x) * (lq.y > 0.0 ? 0.35 : -0.35)));
+    }
+    o.x = max(o.x, k);
   }
-  return a;
+  for (int t = 0; t < 5; t++) {
+    float twig = (float(t) - 2.0) * 0.50 + (hash2i(int2(t, seed + 400)) - 0.5) * 0.35;
+    float2 dir = float2(sin(twig), cos(twig)), q = uv - float2(0.0, -0.82);
+    float al = dot(q, dir), ac = dot(q, float2(dir.y, -dir.x)) - 0.10 * sin(al / 1.62 * 5.0 + twig * 3.0);
+    if (al > 0.0 && al < 1.3 && abs(ac) < 0.012 && o.x < 0.5) o = float4(1.0, 0.12, 0.5, 0.5);
+  }
+  return o;
 }
 
-// The clumps baked once into a mipmapped array (16 shapes): a leaf fragment reads one texel instead of drawing 13
-// leaves, and the mipmaps soften a far clump properly.
+// The sprays baked once into a mipmapped array: a leaf fragment reads one texel instead of drawing 46 leaves.
 constant int TREE_CLUMPS = 16;
 kernel void tree_clump_bake(texture2d_array<float, access::write> T [[texture(0)]], uint3 gid [[thread_position_in_grid]]) {
   float n = float(T.get_width());
-  float2 uv = (float2(gid.xy) + 0.5) / n * 2.0 - 1.0;
-  float seed = (float(gid.z) + 0.5) / float(TREE_CLUMPS);
-  T.write(float4(tree_clump(uv, seed, 2.4 / n)), gid.xy, gid.z);
+  float4 c = float4(0.0);
+  float3 look = float3(0.0); float sum = 0.0;
+  for (int k = 0; k < 4; k++) {
+    float2 uv = (float2(gid.xy) + float2(0.25 + 0.5 * float(k & 1), 0.25 + 0.5 * float(k >> 1))) / n * 2.0 - 1.0;
+    float4 s = tree_clump(uv, int(gid.z) * 7 + 1, 1.0 / n);
+    c.x += s.x * 0.25; look += s.yzw * s.x; sum += s.x;
+  }
+  c.yzw = sum > 0.0 ? look / sum : float3(0.42, 0.5, 0.5);
+  T.write(c, gid.xy, gid.z);
 }
-constexpr sampler treeClumpS(filter::linear, mip_filter::linear, address::clamp_to_edge);
+constexpr sampler treeClumpS(filter::linear, mip_filter::linear, address::clamp_to_edge, max_anisotropy(4));
 
-fragment float4 tree_fs(TreeOut in [[stage_in]], bool ff [[front_facing]], constant Cam& C [[buffer(1)]],
+fragment float4 tree_fs(TreeOut in [[stage_in]], constant Cam& C [[buffer(1)]],
                         constant TreeU& U [[buffer(3)]], texture2d_array<float> clumpT [[texture(2)]],
                         constant AtmosS& A [[buffer(10)]], texture2d<float> SV [[texture(10)]]) {
   float3 P = in.wpos;
@@ -99,33 +122,37 @@ fragment float4 tree_fs(TreeOut in [[stage_in]], bool ff [[front_facing]], const
     // the bare season: most clumps gone, a few brown ones clinging on
     if (seed < bare * 0.9) discard_fragment();
     float2 uv = in.aux.xy;
-    float fw = max(fwidth(uv.x), fwidth(uv.y));
-    float detail = 1.0 - sstep(0.12, 0.35, fw);          // a card only a few pixels across: a soft blob
-    float shape = clumpT.sample(treeClumpS, uv * 0.5 + 0.5, uint(seed * float(TREE_CLUMPS)) % uint(TREE_CLUMPS)).r;
-    float blob = (1.0 - sstep(0.55, 1.0, length(uv))) * 0.85;
-    alpha = mix(blob, shape, detail);
-    if (alpha < 0.02) discard_fragment();
+    float4 leafT = clumpT.sample(treeClumpS, uv * 0.5 + 0.5, uint(seed * float(TREE_CLUMPS)) % uint(TREE_CLUMPS));
+    // the edge of a leaf is one pixel wide at every size; smaller pictures lose cover, so they are given some back
+    float texels = max(length(dfdx(uv)), length(dfdy(uv))) * 0.5 * float(clumpT.get_width());
+    float cover = leafT.x * (1.0 + 0.22 * max(0.0, log2(texels)));
+    alpha = saturate((cover - 0.5) / max(fwidth(cover), 0.04) + 0.5);
+    if (alpha < 0.05) discard_fragment();
 
     float3 N = normalize(in.n);
     float depth = in.aux.z;                               // 0 deep inside the crown … 1 at its surface
     float hue = fract(seed * 13.7);
-    float3 alb = mix(float3(0.070, 0.120, 0.040), float3(0.120, 0.160, 0.055), hue);
+    float3 alb = mix(float3(0.060, 0.108, 0.034), float3(0.125, 0.165, 0.050), hue) * (0.50 + 1.05 * leafT.y);
+    N = normalize(N + float3(leafT.z - 0.5, 0.0, leafT.w - 0.5) * 1.1);
     float3 fallC = mix(float3(0.42, 0.17, 0.05), float3(0.55, 0.40, 0.08), fract(seed * 5.3));
     alb = mix(alb, fallC, autumn * sstep(0.25, 0.75, fract(seed * 3.1) * 0.6 + autumn * 0.6));
     alb = mix(alb, float3(0.22, 0.15, 0.08), sstep(0.0, 0.3, bare));
-    alb = mix(alb, U.bloom.rgb * 0.75, blossom * step(fract(seed * 7.7), 0.55));
+    alb = mix(alb, U.bloom.rgb * 1.15 * (0.7 + 0.5 * leafT.y), blossom * step(fract(seed * 7.7), 0.55));
+    // by moonlight hardly any green is left
+    alb = mix(alb, dot(alb, float3(0.3, 0.6, 0.1)) * float3(0.86, 1.02, 1.12), 0.58 * (1.0 - U.sunDir.w));
     float ndl = dot(N, L);
-    float sh = sstep(-0.25, 0.6, ndl) * mix(0.35, 1.0, depth * depth);   // the crown shades its own far side and core
-    float ao = mix(0.3, 1.0, depth);
-    alb *= 0.75 + 0.5 * fract(seed * 23.1);                // each clump a little lighter or darker
-    float back = pow(saturate(dot(rd, L)), 5.0) * (0.35 + 0.65 * (1.0 - depth * 0.5));
+    float sh = sstep(-0.30, 0.55, ndl) * mix(0.26, 1.0, depth * depth);   // the crown shades its own far side and core
+    float ao = mix(0.36, 1.0, depth * depth);
+    alb *= 0.80 + 0.4 * fract(seed * 23.1);                // each clump a little lighter or darker
+    float vl = saturate(dot(rd, L));
+    float back = (0.20 + 0.90 * vl * vl * vl * vl) * (0.25 + 0.75 * depth * depth) * (0.55 + 0.9 * leafT.y);
     float3 amb = mix(U.ambBot.rgb, U.ambTop.rgb, N.y * 0.5 + 0.5) * ao;
     col = alb * (sunC * saturate(ndl * 0.6 + 0.4) * sh * 1.2 + amb * 1.3);
     col += alb * float3(1.25, 1.35, 0.75) * sunC * back * U.sunCol.w;   // light through the leaves
     float snowK = snow * sstep(0.2, 0.7, N.y) * depth;
     col = mix(col, float3(0.80, 0.83, 0.88) * (sunC * 0.6 * sh + amb * 1.4), snowK);
   } else {
-    float3 N = normalize(ff ? in.n : -in.n);
+    float3 N = normalize(in.n);
     float n = vnoise(float2(in.aux.x * 9.0, in.aux.y * 2.5)) * 0.6 + vnoise(float2(in.aux.x * 23.0, in.aux.y * 7.0)) * 0.4;
     float3 alb = mix(float3(0.035, 0.030, 0.026), float3(0.085, 0.072, 0.060), n);
     float ndl = saturate(dot(N, L));
@@ -134,13 +161,10 @@ fragment float4 tree_fs(TreeOut in [[stage_in]], bool ff [[front_facing]], const
     col = alb * (sunC * ndl * mix(0.9, 0.35, under) + amb * 1.3);
     col = mix(col, float3(0.75, 0.78, 0.84) * (sunC * 0.5 + amb * 1.3), snow * sstep(0.3, 0.8, N.y) * 0.8);
   }
-  // the train's valley: the plume grass hides the foot of the tree (U.bloom.w = 1 there)
-  if (U.bloom.w > 0.5 && P.y < U.grass.y && rd.y < 0.0) {
-    float sTop = (U.grass.y - C.camPos.y) / rd.y;
-    float inside = (dist - sTop) * length(rd.xz);
-    float occ = max(sstep(0.4, 2.2, inside), sstep(U.grass.y - 0.6, U.grass.x + 0.4, P.y));
-    alpha *= 1.0 - occ;
-    if (alpha < 0.02) discard_fragment();
+  // below the brow of the hill we see it only through slits in the grass: there it is as green as the grass is (or it looks like dirt in it)
+  if (U.bloom.w > 0.5) {
+    float low = sstep(U.grass.x + 0.010, U.grass.x - 0.004, rd.y / max(length(rd.xz), 1e-3));
+    col = mix(col, float3(0.050, 0.098, 0.028) * (sunC * 0.45 + U.ambTop.rgb * 1.1), low);
   }
   // the air between us
   float3 hz = U.haze.rgb;

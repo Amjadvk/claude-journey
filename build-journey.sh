@@ -11,13 +11,16 @@ SPARKLE=vendor/Sparkle.framework
 TMP="$(mktemp -d -t journey-build)"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/Shaders" "$APP/Contents/Frameworks"
-# one binary per architecture, then joined
+# one binary per architecture, then joined (both at once: several source files at a time in each)
+pids=()
 for ARCH in arm64 x86_64; do
-  swiftc -O -target $ARCH-apple-macos13 -o "$TMP/ClaudeJourney-$ARCH" \
+  swiftc -O -j 4 -target $ARCH-apple-macos13 -module-name ClaudeJourney -o "$TMP/ClaudeJourney-$ARCH" \
     journey/*.swift \
     -F vendor -framework Sparkle -Xlinker -rpath -Xlinker @executable_path/../Frameworks \
-    -framework Cocoa -framework Metal -framework MetalKit -framework ServiceManagement
+    -framework Cocoa -framework Metal -framework MetalKit -framework ServiceManagement &
+  pids+=($!)
 done
+for P in $pids; do wait $P; done
 lipo -create "$TMP"/ClaudeJourney-arm64 "$TMP"/ClaudeJourney-x86_64 -output "$APP/Contents/MacOS/ClaudeJourney"
 ditto "$SPARKLE" "$APP/Contents/Frameworks/Sparkle.framework"   # ditto keeps the framework's symlinks
 cp journey/shaders/*.metal "$APP/Contents/Resources/Shaders/"
@@ -45,14 +48,17 @@ PLIST
 # ---- lock-screen wallpaper extension (lockext/), bundled inside the app ----
 EXT="$APP/Contents/Extensions/ClaudeJourneyLockScreen.appex"
 mkdir -p "$EXT/Contents/MacOS" "$EXT/Contents/Resources/Shaders"
+pids=()
 for ARCH in arm64 x86_64; do
-  swiftc -O -parse-as-library -target $ARCH-apple-macos14 -module-name ClaudeJourneyLockScreen \
+  swiftc -O -j 4 -parse-as-library -target $ARCH-apple-macos14 -module-name ClaudeJourneyLockScreen \
     -o "$TMP/ClaudeJourneyLockScreen-$ARCH" lockext/Extension.swift lockext/Live.swift \
-    $(ls journey/*.swift | grep -v -e '/main.swift$' -e '/LockScreen.swift$' -e '/LockOverlay.swift$') \
+    $(ls journey/*.swift | grep -v -e '/main.swift$' -e '/LockScreen.swift$' -e '/LockOverlay.swift$' -e '/DeskWatch.swift$') \
     -framework ExtensionFoundation -framework Foundation -framework QuartzCore -framework ImageIO -framework IOSurface \
     -framework Cocoa -framework Metal -framework MetalKit -framework AVFoundation -framework UniformTypeIdentifiers \
-    -Xlinker -e -Xlinker _NSExtensionMain
+    -Xlinker -e -Xlinker _NSExtensionMain &
+  pids+=($!)
 done
+for P in $pids; do wait $P; done
 lipo -create "$TMP"/ClaudeJourneyLockScreen-arm64 "$TMP"/ClaudeJourneyLockScreen-x86_64 \
   -output "$EXT/Contents/MacOS/ClaudeJourneyLockScreen"
 cp journey/shaders/*.metal "$EXT/Contents/Resources/Shaders/"

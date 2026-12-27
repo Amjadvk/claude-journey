@@ -6,9 +6,18 @@ struct MascotU {
   float4x4 model;
   float4 legPitch;  // per leg, + swings the foot forward
   float4 legSwing;  // per leg, sideways
-  float4 eye;       // x open 0..1, y look x, z look y
-  float4 extra;     // x brightness/fade
+  float4 eye;       // x open 0..1 (above 1: wide), y look x, z look y, w smile
+  float4 extra;     // x brightness/fade, y caustics, z left arm raised, w right arm raised
+  float4 ground[4]; // under each foot: the ground's height at x = z = 0, its slope along x and z; w 0: no ground, 1: there, 2: the foot stands on it
+  float4 legLong;   // per leg: stretched, or pressed together (1: as made)
+  float4 soil;      // rgb what it stands in (moss, sand), w: it wears a hat, so far to the side (0 = none)
+  float4 soilAt;    // per leg: how high that comes up round the foot (m)
 };
+// the felt round the hat (PartyHat.swift), where little light comes
+inline float mascot_hatShade(float3 lp, constant MascotU& U) {
+  return U.soil.w != 0.0 && lp.y > 0.58 ? mix(1.0, mix(0.34, 1.0, sstep(0.135, 0.215, length(lp.xz - float2(U.soil.w, -0.01)))), sstep(0.60, 0.65, lp.y)) : 1.0;
+}
+inline float mascot_up(constant MascotU& U, int i, float3 w) { float4 g = U.ground[i]; return w.y - (g.x + g.y * w.x + g.z * w.z); }      // above the ground
 struct MOut { float4 pos [[position]]; float3 wpos; float3 wn; float3 lpos; float3 ln; float part; };
 
 constant float LEGX[4] = {-0.37, -0.13, 0.13, 0.37};
@@ -22,15 +31,34 @@ vertex MOut mascot_vs(const device MVert* V [[buffer(0)]], uint vid [[vertex_id]
     int i = part - 1;
     float a = U.legPitch[i], b = U.legSwing[i];
     float ca = cos(a), sa = sin(a), cb = cos(b), sb = sin(b);
+    float stand = saturate(U.ground[i].w - 1.0), low = saturate(-p.y / 0.13 - 1.0);
+    p.xz *= 1.0 + 0.09 * low * low * stand;                  // the foot swells a little under the weight
+    p.y *= U.legLong[i];
     float3 q = float3(p.x, p.y * ca + p.z * sa, -p.y * sa + p.z * ca);
     float3 qn = float3(n.x, n.y * ca + n.z * sa, -n.y * sa + n.z * ca);
     q = float3(q.x * cb - q.y * sb, q.x * sb + q.y * cb, q.z);
     qn = float3(qn.x * cb - qn.y * sb, qn.x * sb + qn.y * cb, qn.z);
+    // a foot that stands keeps its sole on the ground while the leg leans
+    q = mix(q, float3(p.x, 0.0, p.z) - float3(ca * sb, -ca * cb, sa) * p.y, stand);
+    n = mix(qn, n, stand);
     p = q + float3(LEGX[i], 0.07, 0.0);
-    n = qn;
+  } else if (part >= 5) {
+    // an arm: a stub at its side that slides up and lengthens as it is raised
+    float side = part == 5 ? -1.0 : 1.0;
+    float a = part == 5 ? U.extra.z : U.extra.w;
+    if (a > 0.001) {
+      float s = sin(a * 1.5708), th = side * a * 1.15;
+      float3 sh = float3(side * 0.44, 0.31, 0.0);
+      float3 q = p - sh;
+      q.x *= 1.0 + 0.75 * s;
+      float ct = cos(th), st = sin(th);
+      p = sh + float3(q.x * ct - q.y * st, q.x * st + q.y * ct + 0.09 * s, q.z);
+      n = float3(n.x * ct - n.y * st, n.x * st + n.y * ct, n.z);
+    }
   }
   MOut o;
   float4 w = U.model * float4(p, 1.0);
+  if (part >= 1 && part <= 4 && U.ground[part - 1].w > 0.0) w.y -= min(mascot_up(U, part - 1, w.xyz) + 0.003, 0.0);      // felt gives way, stone doesn't
   o.wpos = w.xyz;
   o.pos = C.viewProj * w;
   o.wn = (U.model * float4(n, 0.0)).xyz;
@@ -58,17 +86,28 @@ fragment float4 mascot_fs(MOut in [[stage_in]], constant Cam& C [[buffer(1)]],
   float mott = vnoise3(lp * 6.0) * 0.6 + vnoise3(lp * 24.0) * 0.4;
   float fleck = vnoise3(lp * 280.0);
   float3 albedo = float3(0.72, 0.20, 0.11) * (0.92 + 0.14 * mott) * (0.95 + 0.08 * fleck);
-  float ao = 1.0;
+  float ao = 1.0, grown = 0.0;                           // grown: moss or sand round a foot
   if (part == 0) {
-    ao *= mix(0.42, 1.0, sstep(0.0, 0.15, lp.y));
-    // stitched seam running around the body's sides
-    float seam = abs(lp.z) < 0.29 ? exp(-pow((lp.y - 0.33) * 120.0, 2.0)) : 0.0;
+    ao *= mix(0.42, 1.0, sstep(0.0, 0.15, lp.y)) * mascot_hatShade(lp, U);
+    // stitched seam along the body's sides (it ends before the corners, and fades where a side is seen at a slant: a stub of it looks like a scratch)
+    float seam = exp(-pow((lp.y - 0.33) * 120.0, 2.0)) * sstep(0.245, 0.17, abs(lp.z)) * sstep(0.30, 0.60, abs(dot(Ng, V)));
     float stitch = step(0.5, fract(lp.x * 28.0 + lp.z * 28.0)) * seam;
     ao *= 1.0 - seam * 0.35;
     albedo = mix(albedo, albedo * 1.25 + 0.02, stitch * 0.5);
   } else if (part <= 4) {
     albedo *= 0.8;
-    ao *= mix(0.3, 1.0, sstep(0.05, -0.1, lp.y));
+    ao *= mix(0.3, 1.0, sstep(0.05, -0.1, min(lp.y, 0.30 - lp.z)));      // dark close under the body, light again out in front of it
+    if (U.ground[part - 1].w > 0.0) {
+      // little light gets down to where it touches, and moss or sand comes up round it
+      float up = mascot_up(U, part - 1, in.wpos), h = U.soilAt[part - 1] * (0.25 + 1.5 * vnoise3(in.wpos * 170.0)), aa = fwidth(up) + 0.0007;
+      ao *= mix(0.26, 1.0, sstep(-0.004, 0.038, up));
+      if (h > 0.0) {
+        // (lit like the ground it belongs to, not like the leg)
+        grown = sstep(h + aa, h - aa, up);
+        albedo = mix(albedo, U.soil.rgb * (0.7 + 0.9 * fleck), grown); ao = mix(ao, 0.30 + 0.30 * saturate(up / max(h, 1e-4)), grown);
+        Ng = normalize(mix(Ng, float3(0.0, 1.0, 0.0), 0.75 * grown)); N = normalize(mix(N, Ng, 0.6 * grown));
+      }
+    }
   } else {
     ao *= 0.88;
   }
@@ -79,22 +118,29 @@ fragment float4 mascot_fs(MOut in [[stage_in]], constant Cam& C [[buffer(1)]],
     float open = U.eye.x;
     for (int k = 0; k < 2; k++) {
       float2 c = float2(k == 0 ? -0.2 : 0.2, 0.40) + U.eye.yz * float2(0.035, 0.03);
-      float2 hs = float2(0.042, max(0.09 * open, 0.007));
+      float2 hs = float2(0.042 * (1.0 + 0.35 * max(open - 1.0, 0.0)), max(0.09 * open, 0.007));
       float r = min(0.03, hs.y);
       float2 q = abs(lp.xy - c) - hs + r;
       float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+      if (U.eye.w > 0.001) {
+        // smiling: each eye is a little arch
+        float2 s = lp.xy - c + float2(0.0, 0.022);
+        float ring = abs(length(s) - 0.052) - 0.0125;
+        float ends = length(float2(abs(s.x) - 0.052, s.y)) - 0.0125;
+        d = mix(d, s.y > 0.0 ? ring : ends, U.eye.w);
+      }
       float aa = fwidth(d) * 1.2 + 1e-4;
       float e = 1.0 - sstep(-aa, aa, d);
       eyeM = max(eyeM, e);
       float2 cl = c + float2(-0.014, 0.042 * open);
-      catchL = max(catchL, (1.0 - sstep(0.007, 0.013, length(lp.xy - cl))) * e * step(0.5, open));
+      catchL = max(catchL, (1.0 - sstep(0.007, 0.013, length(lp.xy - cl))) * e * step(0.5, open) * (1.0 - U.eye.w));
     }
   }
 
   float3 col = litSurface(albedo, N, Ng, V, R, ao, 0.55);
   // fuzzy sheen: fibres light up at grazing angles
   float nv = saturate(dot(Ng, V));
-  float fres = pow(1.0 - nv, 3.0);
+  float fres = pow(1.0 - nv, 3.0) * (1.0 - grown);
   col += (R.keyCol.rgb * saturate(dot(N, R.keyDir.xyz) + 0.35) + R.rimCol.rgb * 0.6) * fres * float3(1.0, 0.7, 0.58) * 0.3 * ao;
 
   if (eyeM > 0.0) {
@@ -104,7 +150,7 @@ fragment float4 mascot_fs(MOut in [[stage_in]], constant Cam& C [[buffer(1)]],
     col = mix(col, eyeC, eyeM);
   }
   if (U.extra.y > 0.0) {
-    // lying under water (the koi pond): the caustic net slides over the body
+    // under water: the caustic net slides over the body
     float cau = deep_caustic(in.wpos.xz * 1.1, C.camPos.w * 1.4) * saturate(N.y * 0.7 + 0.3) * U.extra.y;
     col += albedo * cau * (1.0 - eyeM);
   }
@@ -168,7 +214,8 @@ fragment float4 rock_fs(ROut in [[stage_in]], constant Cam& C [[buffer(1)]],
 struct PtI { float4 pos; float4 col; };   // pos.w world size, col.w kind (0 firefly, 1 sun mote, 2 space dust)
 struct PtOut { float4 pos [[position]]; float size [[point_size]]; float3 col; float soft; };
 
-vertex PtOut pt_vs(const device PtI* P [[buffer(0)]], uint vid [[vertex_id]], constant Cam& C [[buffer(1)]]) {
+vertex PtOut pt_vs(const device PtI* P [[buffer(0)]], uint vid [[vertex_id]], constant Cam& C [[buffer(1)]],
+                   constant Desk& D [[buffer(13)]], texture2d<float> flow [[texture(13)]]) {
   PtI p = P[vid];
   float t = C.camPos.w;
   float ph = hash2i(int2(int(vid), 7)) * 6.2831;
@@ -191,7 +238,7 @@ vertex PtOut pt_vs(const device PtI* P [[buffer(0)]], uint vid [[vertex_id]], co
     w.x = fmod(w.x + t * 0.04 + 1010.0, 20.0) - 10.0;
     inten = 0.6 + 0.4 * sin(t * 0.7 + ph);
   }
-  float4 clip = C.viewProj * float4(w, 1.0);
+  float4 clip = stir_sweep(C.viewProj * float4(w, 1.0), D, flow, 0.22);
   float dist = max(clip.w, 0.05);
   float px = p.pos.w * C.viewport.z * C.viewport.y * 0.5 / dist;
   float coc = (kind != 0) ? saturate((2.2 - dist) / 1.6) * C.viewport.y * 0.012 : 0.0;

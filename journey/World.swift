@@ -43,8 +43,10 @@ final class World {
     private var wasAway = false
 
     // ---- drawing context ------------------------------------------------------------------------
-    /// Global seconds since launch.
-    private(set) var time: Float = 0
+    /// Seconds since launch, wound back from time to time (Engine.step).
+    var time: Float { Float(seconds) }
+    private var seconds = 0.0
+    func windBack(_ by: Double) { if seconds > by { seconds -= by } }
     /// True while the journey is travelling between places (personality stays quiet then).
     var travelling = false
     /// travelling, eased over a couple of seconds (activities fade out instead of popping)
@@ -57,31 +59,79 @@ final class World {
     private var awayPeak: Double = 0
     private var greetedDay = 0
 
-    // ---- test overrides -------------------------------------------------------------------------
-    private let env = ProcessInfo.processInfo.environment
-    private lazy var forcedHour: Float? = env["JOURNEY_HOUR"].flatMap(Float.init)
-    private lazy var forcedDoze: Float? = env["JOURNEY_DOZE"].flatMap(Float.init)
-    private lazy var forcedGreet: Float? = env["JOURNEY_GREET"].flatMap(Float.init)
+    // ---- in front of the wallpaper --------------------------------------------------------------
+    /// the pointer and the windows on the desktop
+    let desk = Desk()
+    /// how the mascot falls in the place on screen, and whether it leaves its seat there (see Stop)
+    var gravity: Float = 1, perches = true
+    /// the mascot's visits to your windows
+    private(set) lazy var perch = Perch(world: self)
+
+    // ---- test overrides (see Knobs) ---------------------------------------------------------------
+    private var forcedHour: Float?, forcedDoze: Float?, forcedGreet: Float?
     /// JOURNEY_MOMENT=<key> forces that moment on, at progress JOURNEY_MOMENT_P (default 0.5).
-    private lazy var forcedMoment: String? = env["JOURNEY_MOMENT"]
-    private lazy var forcedMomentP: Float = env["JOURNEY_MOMENT_P"].flatMap(Float.init) ?? 0.5
+    private var forcedMoment: String?, forcedMomentP: Float = 0.5
     /// JOURNEY_MOMENT_SPEED moves a forced moment on by that much progress per second of the place's clock (to see it move)
-    private lazy var momentSpeed: Float = env["JOURNEY_MOMENT_SPEED"].flatMap(Float.init) ?? 0
+    private var momentSpeed: Float = 0
     /// Shuffles which slots get a moment on each launch (0 when JOURNEY_SEED=0, for repeatable tests).
-    private lazy var seedMix: Int32 = env["JOURNEY_SEED"].flatMap(Int32.init) ?? 0
+    private var seedMix: Int32 = 0
     /// JOURNEY_DATE=YYYY-MM-DD pins the calendar day (for testing seasons and itineraries)
-    private lazy var forcedDate: DateComponents? = {
-        guard let s = env["JOURNEY_DATE"] else { return nil }
-        let f = s.split(separator: "-").compactMap { Int($0) }
-        guard f.count == 3 else { return nil }
-        return DateComponents(year: f[0], month: f[1], day: f[2])
-    }()
+    private var forcedDate: DateComponents?
+    /// Takes up the test switches (at launch, and between the pictures of a contact sheet).
+    func readKnobs() {
+        forcedHour = knobs.float("HOUR"); forcedDoze = knobs.float("DOZE"); forcedGreet = knobs.float("GREET")
+        forcedMoment = knobs["MOMENT"]; forcedMomentP = knobs.float("MOMENT_P") ?? 0.5
+        momentSpeed = knobs.float("MOMENT_SPEED") ?? 0
+        seedMix = knobs.int("SEED").map { Int32(truncatingIfNeeded: $0) } ?? 0
+        testGreetKind = knobs.int("GREET_KIND")
+        let f = (knobs["DATE"] ?? "").split(separator: "-").compactMap { Int($0) }
+        forcedDate = f.count == 3 ? DateComponents(year: f[0], month: f[1], day: f[2]) : nil
+        if let c = knobs["CLIMATE"].flatMap(Climate.init(rawValue:)) { climate = c }
+        updateLight()
+        updateCalendar(force: true)
+    }
 
     // ---- calendar --------------------------------------------------------------------------------
     /// Today's date (local), and seconds since local midnight. Everything shared between Macs (the day's
     /// itinerary, each visit's look, rare moments) is a function of these, so colleagues see the same thing.
     private(set) var year = 2026, month = 1, dayOfMonth = 1, dayOfYear = 1, weekday = 1
     private(set) var wallClock: Double = 0
+    /// tonight's real moon: 0 new … 0.25 first quarter … 0.5 full … 1 new again
+    var moon: Float { Float((moonAtMidnight + wallClock / (29.530588853 * 86400)).truncatingRemainder(dividingBy: 1)) }
+    private var moonAtMidnight = 0.0
+    /// Seconds from the midnight between the years, below 0 before it: only on 31 December and 1 January (and not with the seasons off).
+    /// It runs as evenly as the pictures do, not as the clock is read.
+    private(set) var newYear: Double?
+    /// 0…1 while the great fireworks are up: nobody sleeps through them
+    private(set) var celebrating: Float = 0
+    private func updateNewYear(dt: Double) {
+        let clock: Double? = climate == .none ? nil : month == 12 && dayOfMonth == 31 ? wallClock - 86400 : month == 1 && dayOfMonth == 1 ? wallClock : nil
+        if let c = clock {
+            let on = newYear.map { $0 + dt } ?? c, off = c - on
+            newYear = abs(off) > 0.3 ? c : on + off * min(1, dt * 0.5)
+        } else { newYear = nil }
+        if let f = knobs.double("NEWYEAR") { newYear = f }        // testing: this second of it (JOURNEY_NEWYEAR=0 is midnight)
+        if !dressed || dark || ((knobs.has("NEWYEAR") || forcedDate != nil) && !knobs.has("UNDRESSED")) { dress() }      // (UNDRESSED: as on the real day)
+        celebrating = newYear.map { smooth(-14, -11, Float($0)) * (1 - smooth(80, 88, Float($0))) } ?? 0
+    }
+    /// It wears its paper hat from six in the evening of 31 December until the end of New Year's Day. Put on and taken off where nobody sees it.
+    private(set) var partyHat = false
+    private var dressed = false
+    func dress() { dressed = true
+        let on = newYear.map { $0 >= -6 * 3600 } ?? false
+        if on != partyHat, knobs.has("UNDRESSED") { print("hat \(on ? "on" : "off") at \(Int(wallClock) / 3600):\(Int(wallClock) / 60 % 60):\(Int(wallClock) % 60)") }
+        partyHat = on
+    }
+    /// The great fireworks were on screen: into the log, once.
+    func sawMidnight() {
+        guard !dark, let t = newYear, t > 3, t < 60, !seenSlots.contains("newyear"), let cb = onSighting else { return }
+        seenSlots.insert("newyear"); cb("newyear.midnight")
+    }
+    /// where on Earth the sky is drawn for (degrees north and east, from the time zone)
+    private(set) var latitude = 30.0, longitude = 0.0
+    /// this moment (or the day and hour a test asks for)
+    var now: Date { midnight.addingTimeInterval(wallClock) }
+    private var midnight = Date()
     /// a seed for the whole day: the same on every Mac on the same date
     private(set) var daySeed: UInt64 = 1
     /// the local climate (set by the app from the time zone or the menu) and today's season
@@ -100,20 +150,22 @@ final class World {
     var featured: (key: String, start: Double, lasts: Double, gap: Double, times: Int)?
 
     init() {
-        if let c = env["JOURNEY_CLIMATE"].flatMap(Climate.init(rawValue:)) { climate = c } else {
+        if knobs["CLIMATE"].flatMap(Climate.init(rawValue:)) == nil {
             let g = Climate.guess(zone: TimeZone.current.identifier)
             climate = g.0; south = g.south
         }
-        updateLight()
-        updateCalendar(force: true)
+        readKnobs()
     }
 
     func step(dt: Float) {
-        time += dt
+        seconds += Double(dt)
         updateLight()
         updateCalendar(force: false)
+        updateNewYear(dt: Double(dt))
         updatePresence(dt: dt)
         travelK += ((travelling ? 1 : 0) - travelK) * min(1, dt * 0.7)
+        desk.step(dt: dt)
+        perch.step(dt: dt)
     }
 
     private func updateCalendar(force: Bool) {
@@ -121,13 +173,21 @@ final class World {
         if let f = forcedDate { c.year = f.year; c.month = f.month; c.day = f.day }
         var secs = Double(c.hour ?? 0) * 3600 + Double(c.minute ?? 0) * 60 + Double(c.second ?? 0) + Double(c.nanosecond ?? 0) / 1e9
         if let h = forcedHour { secs = Double(h) * 3600 + Double(time) }
+        // (a test that starts shortly before midnight goes on into the next day, as it really does)
+        if forcedDate != nil, secs >= 86400, let d = Calendar.current.date(from: DateComponents(year: c.year, month: c.month, day: c.day, hour: 12)) {
+            let n = Calendar.current.dateComponents([.year, .month, .day], from: d.addingTimeInterval(86400))
+            c.year = n.year; c.month = n.month; c.day = n.day; secs -= 86400
+        }
         wallClock = secs
         let y = c.year ?? 2026, m = c.month ?? 1, d = c.day ?? 1
         if !force && y == year && m == month && d == dayOfMonth { return }
         year = y; month = m; dayOfMonth = d
         let date = Calendar.current.date(from: DateComponents(year: y, month: m, day: d)) ?? Date()
+        midnight = date
+        (latitude, longitude) = Climate.position(of: knobs["ZONE"] ?? TimeZone.current.identifier)
         dayOfYear = Calendar.current.ordinality(of: .day, in: .year, for: date) ?? 1
         weekday = Calendar.current.component(.weekday, from: date)   // 1 = Sunday … 7 = Saturday
+        moonAtMidnight = (date.timeIntervalSince1970 - 947_182_440) / (29.530588853 * 86400)      // counted from the new moon of 6 January 2000
         var h = UInt64(y * 10000 + m * 100 + d) &* 0x9E37_79B9_7F4A_7C15 ^ UInt64(UInt32(bitPattern: seedMix))
         h ^= h >> 31; h = h &* 0xBF58_476D_1CE4_E5B9; h ^= h >> 29
         daySeed = h
@@ -145,6 +205,8 @@ final class World {
         hash3i(Int32(truncatingIfNeeded: Int64(bitPattern: daySeed)), Int32(truncatingIfNeeded: Int64(bitPattern: daySeed >> 32)), Int32(key))
     }
 
+    /// The screens sleep or are locked, or woke a moment ago: what goes by the clock may jump to where it should be.
+    var dark = false
     /// Call when the screen wakes or the session is unlocked: Claude looks up and says hi.
     func cameBack() {
         greetClock = 0
@@ -153,7 +215,7 @@ final class World {
         greetedDay = dayOfYear
     }
     /// JOURNEY_GREET_KIND pins the kind of welcome (testing)
-    var testGreetKind: Int? { env["JOURNEY_GREET_KIND"].flatMap(Int.init) }
+    private(set) var testGreetKind: Int?
 
     private func updateLight() {
         if let h = forcedHour {
@@ -244,7 +306,18 @@ enum CamView {
     static var screensX: Float = 0
     static var screensY: Float = 0
     static var yawLimit: Float = 1.2
-    /// This frame's sub-pixel camera offset in clip space (temporal anti-aliasing; zero when off). Cam.setup
-    /// shifts the whole picture by it, so each frame samples a slightly different spot inside every pixel.
-    static var jitter = V2(0, 0)
+    /// the main screen is being drawn: the one whose windows and pointer count (Desk, Perch)
+    static var primary = true
+    /// The view leans a little after the pointer, turning about a point `pivot` metres ahead (where the mascot is): what
+    /// is nearer slides one way, what is further the other, so the screen looks into the place rather than at a picture.
+    static var lean = V2(0, 0)
+    static var pivot: Float = 0
+    /// the first camera a place set up for the picture being made: its own (later ones are for mirrors and shadows)
+    static var main: Cam?
+    static func leaned(_ eye: V3, _ target: V3, up: V3 = V3(0, 1, 0)) -> (eye: V3, target: V3) {
+        guard pivot > 0, lean != V2(0, 0) else { return (eye, target) }
+        let f = simd_normalize(target - eye)
+        let r = simd_normalize(simd_cross(f, up)), u = simd_cross(r, f)
+        return (eye + (r * (lean.x * 0.015) + u * (lean.y * 0.009)) * pivot, eye + f * pivot)
+    }
 }

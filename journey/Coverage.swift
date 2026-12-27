@@ -1,31 +1,32 @@
 import Cocoa
 
 /// How much of each wallpaper window is actually visible, judged from the other apps' windows on
-/// screen. Samples a coarse grid (cheap: one window-list call for all screens).
+/// screen. Samples a coarse grid.
 enum DesktopCoverage {
-    static func visibleFractions(of windows: [NSWindow]) -> [Double] {
-        visibleFractions(frames: windows.map(\.frame), mainHeight: NSScreen.screens.first?.frame.height ?? 0)
-    }
-    /// The same from plain window frames, so it can run off the main thread (listing every window on screen
-    /// takes a few milliseconds, enough to make the main thread miss a frame).
-    static func visibleFractions(frames: [CGRect], mainHeight mainH: CGFloat) -> [Double] {
-        guard !frames.isEmpty,
-              let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
-        else { return frames.map { _ in 1 } }
+    /// A window of another app over the desktop: its number and place, from the top left of the main screen, in points.
+    struct Seen { let id: UInt32; let rect: CGRect; let pid: Int }
+
+    /// Everything that stands in front of the wallpaper, front to back: normal and floating windows of other apps (not
+    /// the menu bar, the Dock or overlays such as notifications), not see-through, and bigger than a small widget.
+    /// Listing every window takes a few milliseconds, enough to make a frame late: call it off the main thread.
+    static func windows() -> [Seen]? {
+        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else { return nil }
         let me = Int(getpid())
-        // windows of other apps that sit over the desktop: normal and floating levels (not the menu bar,
-        // the Dock or overlays such as notifications), not see-through, and bigger than a small widget
-        var rects: [CGRect] = []
-        for w in list {
+        return list.compactMap { w in
             let layer = w[kCGWindowLayer as String] as? Int ?? 0
             guard layer >= 0, layer < 20,
                   (w[kCGWindowOwnerPID as String] as? Int) != me,
                   (w[kCGWindowAlpha as String] as? Double ?? 1) > 0.3,
+                  let id = w[kCGWindowNumber as String] as? UInt32,
                   let b = w[kCGWindowBounds as String] as? NSDictionary,
                   let r = CGRect(dictionaryRepresentation: b), r.width * r.height > 40_000
-            else { continue }
-            rects.append(r)
+            else { return nil }
+            return Seen(id: id, rect: r, pid: w[kCGWindowOwnerPID as String] as? Int ?? 0)
         }
+    }
+    /// How much of each frame (in AppKit's coordinates) shows between those windows, 0…1.
+    static func visibleFractions(frames: [CGRect], mainHeight mainH: CGFloat, behind list: [Seen]?) -> [Double] {
+        guard let rects = list?.map(\.rect) else { return frames.map { _ in 1 } }
         // window bounds use top-left origin on the main screen; NSWindow frames use bottom-left
         return frames.map { f in
             let top = CGRect(x: f.minX, y: mainH - f.maxY, width: f.width, height: f.height)

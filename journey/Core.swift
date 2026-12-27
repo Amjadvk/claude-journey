@@ -123,8 +123,9 @@ struct Cam {
     var p0 = V4(), p1 = V4(), p2 = V4(), p3 = V4()
 
     /// Fills the matrices and viewport for a camera looking from eye to target.
-    mutating func setup(eye: V3, target: V3, fovy: Float, size: V2, time: Float, near: Float = 0.05, far: Float = 600) {
+    mutating func setup(eye e0: V3, target t0: V3, fovy: Float, size: V2, time: Float, near: Float = 0.05, far: Float = 600) {
         let proj = perspective(fovy: fovy, aspect: size.x / size.y, near: near, far: far)
+        let (eye, target) = CamView.leaned(e0, t0)          // after the pointer
         // secondary screens turn the same camera to look further around the world (see CamView)
         var tgt = target
         if CamView.screensX != 0 || CamView.screensY != 0 {
@@ -137,15 +138,11 @@ struct Cam {
             tgt = eye + f
         }
         viewProj = proj * lookAt(eye, tgt)
-        if CamView.jitter != V2(0, 0) {
-            var j = matrix_identity_float4x4
-            j.columns.3 = V4(CamView.jitter.x, CamView.jitter.y, 0, 1)
-            viewProj = j * viewProj
-        }
         invViewProj = viewProj.inverse
         camPos = V4(eye, time)
         let projY = 1 / tanf(fovy * 0.5)
         viewport = V4(size.x, size.y, projY, 2 / (projY * size.y))
+        if CamView.main == nil { CamView.main = self }
     }
 }
 

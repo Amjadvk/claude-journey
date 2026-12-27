@@ -1,21 +1,74 @@
 # Changelog
 
-## 3.4.0 (not released yet)
+## 3.4.0
 
-- The Train is gone. It never looked the way it should, so it is out of the journey for now. The route now goes from the Deep straight to the Rainy Window, through the dark.
-- A new place: the Koi Pond. A rainy garden pond seen from above, with lily pads and pink water lilies, koi drifting and schooling, rings spreading wherever the rain lands, and Clawper lying on a sandy shelf under the water, watching the fish swim over. It is adapted from “Koi Pond in the Rain”, a Claude artifact by @tammy. The journey reaches it from Deep Space, mostly by day, and leaves by tilting up past the trees into the Meadow's sky.
-- A real sky in the Meadow. By day the sky is now worked out the way sunlight scatters through the air: deep blue overhead, paler and hazier toward the horizon, golden around a low sun, with a soft sun disc. Dusk and night keep their painted colours.
-- Real clouds over the Meadow: volumetric cumulus with sunlit tops and grey undersides. They glow pink and gold at sunrise and sunset, catch the moon at night, and drift with the wind. Far clouds fade into the haze, so the horizon stays open.
-- Grown trees. A few real 3D trees now stand in the Meadow's grass, grown branch by branch with thousands of leaves. They sway in the wind and glow when the sun shines through them.
-- Smoother motion everywhere: every frame now stays on screen for exactly the same time. Before, about a third of frames were shown a screen refresh early or late, which made steady motion stutter. Time also now moves in whole frames.
-- Clawper no longer slows down while you watch it. Before, after two minutes without a key press or mouse move it dropped to 30 fps (then 20), which is exactly what happens when you sit back and look at it. Plugged in, it now keeps your chosen frame rate until nobody has been at the Mac for half an hour. When the desktop is mostly covered it still eases off (30 fps, or 20 for a sliver, instead of 15), and it picks up the full rate within a second when you uncover it.
-- 120 fps on ProMotion screens (a MacBook Pro's built-in display): choose it under Frame Rate. Other screens stay at their own top refresh, usually 60. Deep Space, the Deep, the Koi Pond and most places hold 120 at full resolution on an M5 MacBook Pro; where a place can't (the Meadow), that screen holds a steady 60 there for the rest of the session instead of stuttering.
-- Truly even motion. The animation clock now moves exactly one frame for every frame shown. Before, it followed the moment each frame started drawing, and those moments bunch up when the graphics card is busy: the picture would stand still for one frame and jump two on the next (about one frame in ten in the Meadow), even though frames reached the screen on time.
-- Steady frame rate in heavy scenes. At Best quality on a 4K screen, some Meadow visits need 17–21 ms per frame, more than the 16.7 ms a 60 fps frame allows. Each screen now watches how long its frames take and, when a scene gets heavy, draws it a little smaller (never below half size) and sharpens the result, the way consoles hold their frame rate. It goes back to full size once there's room for ten seconds. Measured afterwards, 99.6–100% of frames move exactly one step per refresh, in every place, on a 4K monitor at 60 fps and on a MacBook Pro's screen at 120.
-- Calmer grass and leaves in the Meadow. Grass blades, leaves and seed heads are often thinner than a pixel, so as they sway they used to sparkle and crawl from pixel to pixel. Each frame is now drawn shifted by a different fraction of a pixel and blended with the frames before it (temporal anti-aliasing, as games do), and fine detail settles into a steady picture: the flicker in the grass is about a third of what it was. Close grass that is really moving gets a bigger share of each new frame, so it doesn't smear much, but the picture is a little softer than before, mostly in swaying grass up close. It costs the graphics chip about 1 ms a frame (1.7 ms at full 4K); the processor's share barely moves (about 1% of one core, within run-to-run noise). Not on the lock screen.
-- Smoother clouds in the Meadow. Each frame only three-quarters of the cloud pixels are carried over from the last one; those now drift with the wind instead of moving in small steps every fourth frame, and the clouds keep their detail when the resolution changes.
-- Two background checks (how much of the desktop is covered, and keeping Clawper behind your windows but in front of other wallpaper apps) list every window on screen, which takes a few milliseconds. They no longer run on the thread that draws, so they can't delay a frame.
-- With two screens, only one now keeps the animation's clock. Before, each screen moved it on its own rhythm, so a screen could show a moment twice and then jump.
+The biggest update so far: four new places, every other place rebuilt, and a wallpaper that knows about your windows.
+
+**New places**
+
+- Koi Pond. An old temple tank in Kerala, with water so clear you could put your hand in: river stones, nets of sunlight, koi, lotus flowers, and the steps, the trees and the tiled bathing house upside down in the surface. Clawper sits on a giant leaf and holds up a lotus leaf when it rains. At dusk the lamps on the steps are lit.
+- Glowing Shore. A warm beach at the head of a small bay. After dark the sea lights up wherever it moves: in the breaking waves, in the foam, on the wet sand. Draw in the wet sand with the pointer, and the next waves smooth it again.
+- Paper Valley. A handmade light box: fifteen sheets of cut card, one behind another, with a lamp behind them. The lamp follows your pointer, and all the shadows with it.
+- Clockwork. The inside of a fine mechanical watch that shows the real time and tonight's moon. You leave it by diving through the little moon.
+
+**Places made new**
+
+- Aurora Lake: real curtains of northern light over snowy hills, all of it a second time in the still water, and Clawper in a small wooden boat under a lantern.
+- Deep Space: on most days a flight over India as it looks at this hour, with the lights of its towns at night and rivers and real weather by day: a storm turning off the coast, thunderclouds along the Ghats, streets of small clouds. On other days, the rings of a giant planet.
+- The Meadow: a sky worked out the way sunlight scatters through air, real clouds with sunlit tops, trees grown branch by branch with thousands of leaves, and grass that stays calm in the wind.
+- The Highlands, which used to be Above the Clouds: the same balloon, but the white sea of cloud is gone. You drift over a deep green mountain valley with a lake, a river, woods, waterfalls and a village whose windows light up in the evening. Mist lies on the water at dawn, snow on the woods in winter, and from visit to visit the balloon hangs in a different place and wears different colours. The balloon now flies: from the village it follows the river, crosses the lake and comes to the great cliff with its waterfalls, and the snow mountains grow as you come nearer. The flight takes about 25 minutes at most and is at the same point on both screens; when it arrives, the balloon drifts slowly from side to side before the cliff, over a few farms whose lamps you see at night.
+- Rainy Window: a room you can almost smell, with a knitted cushion, a paper lamp and a cup of tea. Behind the misted glass stands a real little town in the hills, and you see it where you wipe. Taxis, auto-rickshaws and country buses drive through it, with their headlights on the wet road.
+- The Deep: water you feel you are in, with jellyfish, schools of fish and air that rises past your windows.
+- The Train is gone. It never looked the way it should.
+
+**Your desktop is part of it**
+
+- The pointer and your windows touch the scene. Wipe the misted glass of the Rainy Window, stir the water of the Deep and the fish turn away, bend the northern lights, write in the sand. (Menu: React to Pointer and Windows.)
+- Clawper visits your windows. It climbs up behind one, looks over the edge, sits there for a while and likes to be stroked. Move the window and it rides along; shake it and it falls off. (Menu: Visit My Windows, Come Over to My Window.)
+- Small guests come to rest on your windows. Snow settles on their upper edge and slides off when you move them, a blue tit or a butterfly sits down for a while, a crab walks along them on the sea bed, fireflies gather there at night. They fly off when you come too close.
+
+**Travelling is part of the journey**
+
+- Between the places you now really travel: up through the clouds and out over their tops into space, down through them into the sea, out of the rain into a clearing sky. No more long dark stretches in between.
+
+**The sky is the real one**
+
+- The stars, the planets, the Milky Way and the moon stand where they are at this minute over your part of the world. (Only over the Glowing Shore does the Milky Way stand every night, whatever the season.)
+
+**Clawper itself**
+
+- It sits like a teddy bear, and where it stands, its feet stay where they were put down, each at the height of the ground under it.
+
+**New Year**
+
+- At midnight between the years there are fireworks over Aurora Lake: ten small rockets count down the last ten seconds, then the sky opens for a good minute, up to a golden finale. All of it stands in the water a second time and lights the snow, and the northern lights step back for it.
+- On the evenings of 31 December and 1 January a village beyond the Meadow and one along the coast of the Glowing Shore send up a few rockets every five minutes.
+- From six in the evening of 31 December until the end of New Year's Day Clawper wears a paper hat.
+- The star lanterns in the Meadow and the Paper Valley hang from 12 December to 1 January. (With Seasons Off there are no lanterns, no hat and no fireworks.)
+
+**Smoother and sharper**
+
+- Two screens that show the same view now run evenly side by side: the scene is drawn once and shown on both, instead of drawn twice. On a MacBook with a 4K monitor both hold 60 fps a few seconds after the start when the Mac is otherwise free (before, it could take a minute or two, and one of them ended at 30). When a game or a video export needs the graphics chip, both calm down to about 30 and come back by themselves, which can take a few minutes.
+- Each screen has its own frame rate, chosen under Frame Rate: up to 120 on a MacBook Pro's own display and up to 60 on the monitor next to it. Rates above 60 need plenty of room: with two moving screens both usually run at 60. Before, a second screen followed the first one's rhythm.
+- Each screen also looks after its own sharpness. Scenes are drawn at the screen's real pixels; when one gets heavy, it is drawn a little smaller for a moment, and grows again as soon as there is room. Screens that extend one view are drawn separately and share the graphics chip fairly: the one drawn sharper gives way first.
+- The picture is crisp but natural: edges are cleaner, nothing is over-sharpened, and fine things such as grass no longer shimmer.
+- Clawper no longer slows down while you watch it. Plugged in, it keeps your frame rate until nobody has been at the Mac for half an hour. When windows cover most of the desktop it still eases off, and it is back at full rate within a second when you uncover it.
+
+**Lighter**
+
+- Much less memory: about 500 to 700 MB instead of more than a gigabyte, because only the place you are at is kept. The lock screen's part gives nearly everything back when it isn't showing: 70 MB instead of 850.
+- An old copy of Clawper left somewhere on the Mac can no longer take over the lock screen. Before, one could keep a processor core busy for hours.
+- It starts faster: only the place you see first is built, and the others when the journey comes near them.
+
+**Fixed**
+
+- When Clawper started at the Glowing Shore, or somebody went straight there, the dry sand was sometimes dark, as if the sea had just been over all of it.
+- After Go To or Travel to the Next Place in the evening, the journey could stay in one place for good once midnight had passed.
+- Starting or ending the Grand Tour in the middle of a trip made the picture jump. Choosing the place it is already on its way to made it start again.
+- After days without a restart, some slow movements ran unevenly and could stop.
+- Ambient sound came back after sleep even when a low battery had paused the wallpaper.
+- The seasons now follow the Mac when you travel to another time zone.
+- On Macs with Intel graphics some textures were made in a way those chips don't have.
 
 ## 3.3.3
 

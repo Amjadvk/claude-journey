@@ -1,345 +1,497 @@
-// Claude Journey — the rainy window. A cozy room at night: the mascot sits sideways on a deep
-// wooden windowsill on a knitted cushion, a mug of tea steaming beside it, watching a rain-blurred
-// city. Rain beads on the glass and now and then a drop runs down, clearing a wet trail.
-// Arriving (out of the dark the deep fades into): we start on a close-up of the rainy glass and pull back into the room.
-// Leaving: the rain eases, the camera drifts up to the glass and tilts up to a clearing, starry sky.
-// The hour shows: a grey-blue overcast city by day, cool blue at dawn, the evening look at dusk,
-// darker at night and, in the small hours, most of the windows across the street gone dark.
-// Rare moments: soft sheet lightning far behind the buildings (`rain.lightning`) and a cat walking
-// along a rooftop across the street, stopping to sit for a while (`rain.cat`).
+// Clawper — the rainy window. A deep window seat in an old house above a small hill town, in the monsoon: the mascot sits in a knitted
+// cushion between a paper lamp and the wet pane and looks out; a mug steams beside it. Drops stand on the glass, each with the town upside
+// down in it; now and then a heavy one lets go. The pointer or a dragged window wipes the misted pane clear, and the town is seen sharp.
+// Arriving (out of the dark): pressed up to the wet glass, then back into the room. Leaving: up to the glass, the rain eases, and we tilt up
+// to the clearing sky: stars by night, blue by day.
+// The hour shows (RainHour): deep blue before dawn, silver mornings, a low sun under the clouds on some afternoons, the first lamps in the
+// blue hour, the lit town at night, and after midnight only the street lamps.
+// Rare moments: far lightning (`rain.lightning`), a cat on the roof opposite (`rain.cat`), and a power cut (`rain.powercut`): the whole town
+// goes dark at once and comes back street by street.
+// The town is in RainTown.swift, what drives through it in RainCars.swift, the room in RainRoom.swift; shaders 60 to 64.
+import Foundation
 import Metal
 import simd
 
-/// Matches RainLook in 60_rain.metal.
-private struct RainLook {
-    var a = V4(0, 0, 0, 0)   // day, night, dawn, alt-city mix
-    var b = V4(0, -0.6, 0, 1) // flash, flash azimuth, late night, alt sharp lod shift
-    var c = V4(0, 0, 0, 0)   // cat azimuth, feet elevation, sitting, alpha
-    var d = V4(0, 0, 0, 0)   // cat walk phase, head turn
+/// = RainU in 60_rain.metal, where each part is explained.
+private struct RainU {
+    var lamp = V4(), room = V4(), sky = V4(), sun = V4(), sunDir = V4(), beam = V4(), amb = V4(), skyLo = V4(), skyHi = V4(), lights = V4(), rain = V4()
+    var seat = V4(), turn = V4(), cat = V4(), cat2 = V4(), near = V4(), leaf = V4(), visit = V4(), clear = V4()
+}
+/// A drop that stands on the pane, and one that runs down it (= in 63_rain_glass.metal).
+private struct RainDrop { var a = V4(); var b = V4() }
+private struct RainRun { var a = V4(); var b = V4() }
+
+/// How far a running drop is from its column at this height (= rain_way in 63_rain_glass.metal).
+private func rainWayOff(_ y: Float, _ own: Float) -> Float {
+    func line(_ x: Float) -> Float { let i = x.rounded(.down), f = x - i; return mixf(hash2i(Int32(i), 71), hash2i(Int32(i) + 1, 71), f * f * (3 - 2 * f)) }
+    return (line(y * 5.5 + own) - 0.5) * 0.050 + (line(y * 19 + own * 1.7) - 0.5) * 0.0075
+}
+
+/// The light of an hour.
+private struct RainHour {
+    var h: Float
+    var low, high: V3        // the sky, low down and high up
+    var town: V3             // what that leaves for the town
+    var window: V3           // what comes in
+    var lamp: Float          // the paper lamp
+    var room: V3             // the lamp behind us, and daylight from the other windows
+    var on: Float            // the town's lamps
+    var keep: Float          // up to which one they are lit
+    static let day: [RainHour] = [
+        RainHour(h: 0.0, low: V3(0.026, 0.028, 0.042), high: V3(0.007, 0.011, 0.024), town: V3(0.020, 0.026, 0.044), window: V3(0.052, 0.072, 0.118), lamp: 0.92, room: V3(0.125, 0.078, 0.045), on: 1.0, keep: 0.62),
+        RainHour(h: 1.2, low: V3(0.021, 0.025, 0.041), high: V3(0.006, 0.010, 0.024), town: V3(0.018, 0.025, 0.044), window: V3(0.050, 0.072, 0.124), lamp: 0.72, room: V3(0.090, 0.059, 0.038), on: 1.0, keep: 0.33),
+        RainHour(h: 4.4, low: V3(0.022, 0.030, 0.052), high: V3(0.007, 0.013, 0.030), town: V3(0.020, 0.030, 0.054), window: V3(0.055, 0.082, 0.142), lamp: 0.62, room: V3(0.084, 0.059, 0.042), on: 1.0, keep: 0.30),
+        RainHour(h: 5.7, low: V3(0.070, 0.115, 0.205), high: V3(0.026, 0.052, 0.120), town: V3(0.062, 0.100, 0.175), window: V3(0.115, 0.180, 0.310), lamp: 0.58, room: V3(0.088, 0.069, 0.056), on: 0.95, keep: 0.36),
+        RainHour(h: 6.6, low: V3(0.260, 0.310, 0.370), high: V3(0.130, 0.185, 0.270), town: V3(0.230, 0.280, 0.330), window: V3(0.390, 0.480, 0.570), lamp: 0.40, room: V3(0.120, 0.112, 0.105), on: 0.60, keep: 0.30),
+        // silver, low down between the hills, and the room still half dark
+        RainHour(h: 8.0, low: V3(0.930, 0.985, 0.930), high: V3(0.330, 0.440, 0.500), town: V3(0.470, 0.600, 0.490), window: V3(0.860, 0.985, 0.930), lamp: 0.0, room: V3(0.200, 0.198, 0.182), on: 0.0, keep: 0.2),
+        RainHour(h: 9.8, low: V3(1.000, 1.030, 0.950), high: V3(0.420, 0.530, 0.560), town: V3(0.560, 0.690, 0.540), window: V3(0.950, 1.050, 0.970), lamp: 0.0, room: V3(0.230, 0.224, 0.200), on: 0.0, keep: 0.2),
+        // the heaviest rain of the day: green and heavy, and even light
+        RainHour(h: 12.0, low: V3(0.400, 0.490, 0.440), high: V3(0.270, 0.345, 0.335), town: V3(0.440, 0.590, 0.400), window: V3(0.500, 0.600, 0.520), lamp: 0.0, room: V3(0.250, 0.262, 0.225), on: 0.0, keep: 0.2),
+        RainHour(h: 13.6, low: V3(0.460, 0.520, 0.460), high: V3(0.300, 0.360, 0.355), town: V3(0.460, 0.580, 0.410), window: V3(0.540, 0.610, 0.530), lamp: 0.0, room: V3(0.250, 0.250, 0.212), on: 0.0, keep: 0.2),
+        // the clouds lift a hand's breadth off the hills
+        RainHour(h: 15.8, low: V3(0.930, 0.700, 0.440), high: V3(0.235, 0.260, 0.300), town: V3(0.420, 0.410, 0.340), window: V3(0.520, 0.480, 0.420), lamp: 0.50, room: V3(0.165, 0.138, 0.108), on: 0.10, keep: 0.2),
+        RainHour(h: 17.3, low: V3(0.700, 0.440, 0.300), high: V3(0.130, 0.160, 0.235), town: V3(0.255, 0.260, 0.265), window: V3(0.330, 0.315, 0.340), lamp: 0.74, room: V3(0.135, 0.103, 0.075), on: 0.50, keep: 0.24),
+        RainHour(h: 18.4, low: V3(0.200, 0.220, 0.310), high: V3(0.075, 0.108, 0.200), town: V3(0.155, 0.185, 0.260), window: V3(0.215, 0.270, 0.390), lamp: 0.82, room: V3(0.130, 0.090, 0.060), on: 0.85, keep: 0.62),
+        RainHour(h: 19.1, low: V3(0.090, 0.112, 0.195), high: V3(0.030, 0.050, 0.120), town: V3(0.070, 0.095, 0.160), window: V3(0.120, 0.165, 0.280), lamp: 0.95, room: V3(0.132, 0.084, 0.051), on: 1.0, keep: 1.1),
+        RainHour(h: 20.2, low: V3(0.038, 0.042, 0.068), high: V3(0.010, 0.017, 0.040), town: V3(0.030, 0.038, 0.062), window: V3(0.064, 0.088, 0.146), lamp: 1.0, room: V3(0.132, 0.082, 0.048), on: 1.0, keep: 1.1),
+        RainHour(h: 23.0, low: V3(0.030, 0.032, 0.048), high: V3(0.008, 0.012, 0.027), town: V3(0.022, 0.028, 0.047), window: V3(0.055, 0.075, 0.124), lamp: 1.0, room: V3(0.132, 0.081, 0.047), on: 1.0, keep: 0.92),
+        RainHour(h: 24.0, low: V3(0.026, 0.028, 0.042), high: V3(0.007, 0.011, 0.024), town: V3(0.020, 0.026, 0.044), window: V3(0.052, 0.072, 0.118), lamp: 0.92, room: V3(0.125, 0.078, 0.045), on: 1.0, keep: 0.62),
+    ]
+    static func at(_ h: Float) -> RainHour {
+        var i = 0
+        while i < day.count - 2, day[i + 1].h <= h { i += 1 }
+        let a = day[i], b = day[i + 1], k = ease(clamp01((h - a.h) / (b.h - a.h)))
+        func m(_ x: V3, _ y: V3) -> V3 { x + (y - x) * k }
+        return RainHour(h: h, low: m(a.low, b.low), high: m(a.high, b.high), town: m(a.town, b.town), window: m(a.window, b.window), lamp: mixf(a.lamp, b.lamp, k), room: m(a.room, b.room), on: mixf(a.on, b.on, k), keep: mixf(a.keep, b.keep, k))
+    }
 }
 
 /// A soft flash: quick rise to 1 at `at`, then a slow exponential fade (in moment progress units).
-private func rainPulse(_ p: Float, _ at: Float, _ decay: Float) -> Float {
-    p < at ? smooth(at - 0.012, at, p) : expf(-(p - at) / decay)
-}
+private func rainPulse(_ p: Float, _ at: Float, _ decay: Float) -> Float { p < at ? smooth(at - 0.012, at, p) : expf(-(p - at) / decay) }
 
 final class RainStop: Stop {
     let name = "Rainy Window"
     let arrives = Channel.dark
     let leaves = Channel.sky
+    let pivot: Float = 1.25
     private let gpu: GPU
     private let shared: SharedObjects
-    private let roomPSO, propPSO, steamPSO: MTLRenderPipelineState
-    private let propVB, propIB: MTLBuffer
-    private let propCount: Int
-    private let cityBlur, citySharp: MTLTexture
-    private let dayBlur, daySharp, lateBlur, lateSharp: MTLTexture   // daytime and small-hours versions of the city
-    private var t: Float = 40
+    private var town: RainTown
+    private let pictures: RainTown.Pictures
+    private let room: RainRoom.Painted
+    private let roomPSO, downPSO, mascotPSO, panePSO, dropPSO, runPSO, steamPSO, softPSO, halfPSO, discPSO, carPSO, leafPSO, trackPSO: MTLRenderPipelineState
+    private let shadePSO, wipePSO, rimPSO: MTLComputePipelineState
+    private let film, beads, soft, half, leaf, tracks, shade, wipe, unwiped: MTLTexture
+    private let lampVB, dropVB, rimVB: MTLBuffer
+    private let dropCount: Int
+    private let traffic: RainTraffic
+    /// (counted exactly: somebody may stay here for days, and then the vehicles must still drive evenly)
+    private var clock: Double = 40
+    private var t: Float { Float(clock) }
     /// what the mascot gets up to this visit
     private var plan = ActivityPlan()
+    private var look = RainU(), runs = [RainRun](repeating: RainRun(), count: RainStop.columns + RainStop.pushed)
+    private var body = Pose()
+    private var cam = Cam()
 
-    // layout in metres: the sill top is y = 0, the glass is the plane z = 0, the room is +z
-    private let seat = V3(-0.40, 0.058, 0.215)
-    private let mug = V3(-0.03, 0.0, 0.28)
-    private let lamp = V3(0.70, 0.40, 0.62)
+    /// where the low sun stands over the town (tangents), and the way to it from the room
+    private static let sunAt = V2(0.13, 0.205)
+    private static let sunWay = simd_normalize(V3(0.8660254 * sunAt.x - 0.5, sunAt.y, -0.5 * sunAt.x - 0.8660254))
+
+    /// The shapes that take the processor longest: made side by side while the shaders are prepared.
+    private final class Made: @unchecked Sendable { var town: RainTown!, room: RainRoom!, drops: [RainDrop] = [], cars: [RainCars.Shape] = [] }
 
     init(gpu: GPU, shared: SharedObjects, quality: Quality) throws {
         self.gpu = gpu
         self.shared = shared
-        roomPSO = try gpu.pso("fsq_vs", "rain_room_fs")
-        propPSO = try gpu.pso("rain_prop_vs", "rain_prop_fs")
+        let small = quality == .low, made = Made(), making = DispatchGroup(), side = DispatchQueue.global(qos: .userInitiated)
+        side.async(group: making) { made.town = RainTown() }
+        side.async(group: making) { made.room = RainRoom() }
+        side.async(group: making) { made.drops = RainStop.scatter(small ? 0.6 : 1) }
+        side.async(group: making) { made.cars = RainTraffic.shapes() }
+        defer { making.wait() }
+        roomPSO = try gpu.pso("rain_room_vs", "rain_room_fs")
+        mascotPSO = try gpu.pso("mascot_vs", "rain_mascot_fs")
+        panePSO = try gpu.pso("rain_pane_vs", "rain_pane_fs")
         steamPSO = try gpu.pso("rain_steam_vs", "rain_steam_fs", blend: .additive)
-
-        // bake the city (buildings + bokeh lights) once, blurred and sharp, in azimuth/elevation space
-        func bakeTex(_ w: Int, _ h: Int, _ R: Float, _ mode: Float = 0) throws -> MTLTexture {
-            let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: GPU.hdr, width: w, height: h, mipmapped: true)
-            d.usage = [.renderTarget, .shaderRead]
-            d.storageMode = .private
-            guard let tex = gpu.device.makeTexture(descriptor: d) else { throw JourneyError(description: "rain city texture") }
-            let pso = try gpu.pso("fsq_vs", "rain_bake_fs", samples: 1, depth: false)
-            guard let cmd = gpu.queue.makeCommandBuffer() else { return tex }
-            let rp = MTLRenderPassDescriptor()
-            rp.colorAttachments[0].texture = tex
-            rp.colorAttachments[0].loadAction = .dontCare
-            rp.colorAttachments[0].storeAction = .store
-            if let e = cmd.makeRenderCommandEncoder(descriptor: rp) {
-                var prm = V4(R, 3.4 / Float(w), mode, 0)
-                e.setRenderPipelineState(pso)
-                e.setFragmentBytes(&prm, length: 16, index: 0)
-                e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
-                e.endEncoding()
-            }
-            if let b = cmd.makeBlitCommandEncoder() { b.generateMipmaps(for: tex); b.endEncoding() }
-            cmd.commit()
-            cmd.waitUntilCompleted()
-            return tex
+        /// laid over what is there (the colour already weighed by how much it covers)
+        func over(_ vs: String, _ fs: String, samples: Int, depth: Bool, format: MTLPixelFormat = GPU.hdr, _ op: MTLBlendOperation = .add) throws -> MTLRenderPipelineState {
+            let d = MTLRenderPipelineDescriptor()
+            guard let v = gpu.lib.makeFunction(name: vs), let f = gpu.lib.makeFunction(name: fs) else { throw JourneyError(description: "missing shader \(vs)/\(fs)") }
+            d.vertexFunction = v; d.fragmentFunction = f; d.rasterSampleCount = samples
+            if depth { d.depthAttachmentPixelFormat = GPU.depthFmt }
+            let c = d.colorAttachments[0]!
+            c.pixelFormat = format; c.isBlendingEnabled = true; c.rgbBlendOperation = op; c.alphaBlendOperation = op
+            c.sourceRGBBlendFactor = .one; c.sourceAlphaBlendFactor = .one
+            c.destinationRGBBlendFactor = op == .max ? .one : .oneMinusSourceAlpha; c.destinationAlphaBlendFactor = op == .max ? .one : .oneMinusSourceAlpha
+            return try gpu.device.makeRenderPipelineState(descriptor: d)
         }
-        cityBlur = try bakeTex(1024, 544, 0.030)
-        citySharp = try bakeTex(2048, 1088, 0.0035)
-        // the alternates only show inside drops at half resolution (b.w = 1 lod shift)
-        lateBlur = try bakeTex(1024, 544, 0.030, 1)
-        lateSharp = try bakeTex(1024, 544, 0.0035, 1)
-        dayBlur = try bakeTex(1024, 544, 0.030, 2)
-        daySharp = try bakeTex(1024, 544, 0.0035, 2)
-
-        var v: [MVert] = [], idx: [UInt32] = []
-        func box(_ half: V3, _ r: Float, _ n: Int, _ m: M4, _ mat: Float) {
-            var bv: [MVert] = [], bi: [UInt32] = []
-            SharedObjects.roundedBox(&bv, &bi, half: half, r: r, n: n, part: 0, offset: .zero)
-            RainStop.append(&v, &idx, bv, bi, m, mat)
+        downPSO = try over("rain_down_vs", "rain_down_fs", samples: GPU.samples, depth: true)
+        dropPSO = try over("rain_drop_vs", "rain_drop_fs", samples: GPU.samples, depth: true)
+        runPSO = try over("rain_run_vs", "rain_drop_fs", samples: GPU.samples, depth: true)
+        softPSO = try gpu.pso("fsq_vs", "rain_soft_fs", samples: 1, depth: false)
+        halfPSO = try gpu.pso("fsq_vs", "rain_half_fs", samples: 1, depth: false)
+        discPSO = try gpu.pso("rain_lampdisc_vs", "rain_disc_fs", samples: 1, depth: false, blend: .additive)
+        carPSO = try gpu.pso("rain_cardisc_vs", "rain_disc_fs", samples: 1, depth: false, blend: .additive)
+        leafPSO = try over("rain_leaf_vs", "rain_leaf_fs", samples: 1, depth: false)
+        trackPSO = try over("rain_track_vs", "rain_track_fs", samples: 1, depth: false, format: .rg8Unorm, .max)
+        func work(_ n: String) throws -> MTLComputePipelineState {
+            guard let f = gpu.lib.makeFunction(name: n) else { throw JourneyError(description: "missing \(n)") }
+            return try gpu.device.makeComputePipelineState(function: f)
         }
-        // knitted cushion under the mascot
-        box(V3(0.19, 0.028, 0.15), 0.026, 10, translation(V3(seat.x + 0.02, 0.029, seat.z)) * rotY(0.12), 5)
-        // two books stacked by the left jamb
-        func book(_ c: V3, _ yaw: Float, _ half: V3, _ coverMat: Float) {
-            let m = translation(c) * rotY(yaw)
-            let ct: Float = 0.0024
-            box(V3(half.x, ct, half.z), 0.0015, 3, m * translation(V3(0, half.y - ct, 0)), coverMat)
-            box(V3(half.x, ct, half.z), 0.0015, 3, m * translation(V3(0, -half.y + ct, 0)), coverMat)
-            box(V3(0.004, half.y, half.z), 0.003, 3, m * translation(V3(-half.x + 0.003, 0, 0)), coverMat)
-            box(V3(half.x - 0.006, half.y - ct * 1.6, half.z - 0.004), 0.002, 3, m * translation(V3(0.001, 0, 0)), 8)
-        }
-        book(V3(-0.76, 0.019, 0.20), 0.25, V3(0.115, 0.019, 0.08), 6)
-        book(V3(-0.755, 0.054, 0.205), -0.08, V3(0.10, 0.016, 0.07), 7)
-        // mug of tea: glazed ceramic, with a handle turned toward the room
-        let mugM = translation(mug) * rotY(-0.55)
-        let prof: [V2] = [V2(0, 0), V2(0.03, 0), V2(0.036, 0.002), V2(0.039, 0.008), V2(0.041, 0.03), V2(0.042, 0.06),
-                          V2(0.042, 0.084), V2(0.0405, 0.0895), V2(0.0385, 0.0895), V2(0.0375, 0.084), V2(0.037, 0.075)]
-        let (lv, li) = RainStop.lathe(prof, seg: 48)
-        RainStop.append(&v, &idx, lv, li, mugM, 1)
-        let (tv, ti) = RainStop.lathe([V2(0, 0.071), V2(0.0372, 0.071)].reversed(), seg: 48)
-        RainStop.append(&v, &idx, tv, ti, mugM, 2)
-        let (hv, hi) = RainStop.handle()
-        RainStop.append(&v, &idx, hv, hi, mugM, 1)
+        shadePSO = try work("rain_shade"); wipePSO = try work("rain_wipe"); rimPSO = try work("rain_rim")
 
-        propVB = gpu.buf(v); propIB = gpu.buf(idx); propCount = idx.count
+        making.wait()
+        town = made.town
+        traffic = try RainTraffic(gpu: gpu, shapes: made.cars) { try over($0, $1, samples: $2, depth: $3) }
+        made.cars = []
+        pictures = try RainTown.paint(gpu, town, small: small)
+        town.mesh = RainMesh()          // (painted: only its lamps and its road are needed from now on)
+        room = try RainRoom.paint(gpu, made.room, sun: RainStop.sunWay, small: small)
+        film = try RainRoom.picture(gpu, "rain_film_fs", 512, 512)
+        beads = try RainRoom.picture(gpu, "rain_beads_fs", 1024, 1024)
+        soft = gpu.tex(1024, 512, GPU.hdr, [.renderTarget, .shaderRead], .private)
+        half = gpu.tex(1280, 640, GPU.hdr, [.renderTarget, .shaderRead], .private)
+        wipe = gpu.tex(1024, 576, GPU.hdr, [.shaderRead, .shaderWrite], .private)
+        unwiped = gpu.tex(1, 1, GPU.hdr, [.shaderRead], .shared)
+        unwiped.replace(region: MTLRegionMake2D(0, 0, 1, 1), mipmapLevel: 0, withBytes: [UInt64(0)], bytesPerRow: 8)
+        rimVB = gpu.buf([RainDrop](repeating: RainDrop(), count: RainStop.rim))
+        leaf = gpu.tex(512, 256, GPU.hdr, [.renderTarget, .shaderRead], .private)
+        tracks = gpu.tex(1024, 768, .rg8Unorm, [.renderTarget, .shaderRead], .private)
+        shade = gpu.tex(240, 160, GPU.hdr, [.shaderRead, .shaderWrite], .private)
+        lampVB = gpu.buf(town.lamps)
+        let drops = made.drops
+        dropVB = gpu.buf(drops); dropCount = drops.count
     }
 
-    // ------------------------------------------------------------------ mesh helpers
-    private static func append(_ v: inout [MVert], _ idx: inout [UInt32], _ sv: [MVert], _ si: [UInt32], _ m: M4, _ mat: Float) {
-        let base = UInt32(v.count)
-        for p in sv {
-            let w = m * V4(p.pos.x, p.pos.y, p.pos.z, 1)
-            let n4 = m * V4(p.nrm.x, p.nrm.y, p.nrm.z, 0)
-            let n = simd_normalize(V3(n4.x, n4.y, n4.z))
-            v.append(MVert(pos: V4(w.x, w.y, w.z, mat), nrm: V4(n, 0)))
-        }
-        idx += si.map { $0 + base }
-    }
-
-    /// Surface of revolution around +y from a (radius, height) profile.
-    private static func lathe(_ prof: [V2], seg: Int) -> ([MVert], [UInt32]) {
-        var v: [MVert] = [], idx: [UInt32] = []
-        let n = prof.count
-        for i in 0..<n {
-            let a = prof[max(i - 1, 0)], b = prof[min(i + 1, n - 1)]
-            let tg = simd_normalize(b - a)
-            let nn = V2(tg.y, -tg.x)   // (dr, dy) rotated: outward for a profile climbing the outside
-            for s in 0...seg {
-                let th = Float(s) / Float(seg) * 2 * .pi
-                let c = cosf(th), sn = sinf(th)
-                v.append(MVert(pos: V4(prof[i].x * c, prof[i].y, prof[i].x * sn, 0), nrm: V4(nn.x * c, nn.y, nn.x * sn, 0)))
+    /// Where the drops stand: the big ones first, the smaller ones in the gaps between them.
+    private static func scatter(_ share: Float) -> [RainDrop] {
+        var r = Rng(0xD409), out: [RainDrop] = []
+        let cell: Float = 0.014, nx = Int(2 * RainRoom.wide / cell) + 2, ny = Int(RainRoom.high / cell) + 2
+        var grid = [[Int32]](repeating: [], count: nx * ny)
+        for (n, r0, r1, comes) in [(420, 0.0052, 0.0090, 0), (2600, 0.0030, 0.0056, 0), (9000, 0.0016, 0.0031, 0), (15000, 0.0008, 0.0016, 0), (1500, 0.0011, 0.0030, 1)] as [(Int, Float, Float, Int)] {
+            for _ in 0..<Int(Float(n) * share) {
+                let k = r.next(), size = r0 + (r1 - r0) * k * k, p = V2(r.range(-1, 1) * RainRoom.wide, r.next() * RainRoom.high)
+                let cx = Int((p.x + RainRoom.wide) / cell), cy = Int(p.y / cell)
+                var fits = true
+                for y in max(0, cy - 1)...min(ny - 1, cy + 1) where fits { for x in max(0, cx - 1)...min(nx - 1, cx + 1) where fits {
+                    for i in grid[y * nx + x] { let q = out[Int(i)].a; if simd_distance(V2(q.x, q.y), p) < (q.z + size) * 1.12 { fits = false; break } }
+                } }
+                guard fits else { continue }
+                grid[cy * nx + cx].append(Int32(out.count))
+                let bend = 0.05 + 0.13 * size / 0.008
+                out.append(RainDrop(a: V4(p.x, p.y, size, r.next()), b: V4(r.range(-1, 1) * bend, r.range(-1, 1) * bend, r.range(-1, 1) * bend * 0.6, Float(comes))))
             }
         }
-        let row = UInt32(seg + 1)
-        for i in 0..<(n - 1) {
-            for s in 0..<seg {
-                let a = UInt32(i) * row + UInt32(s)
-                idx += [a, a + row, a + 1, a + 1, a + row, a + row + 1]
-            }
-        }
-        return (v, idx)
-    }
-
-    /// Mug handle: a slightly flattened tube bent in a half loop off the +x side.
-    private static func handle() -> ([MVert], [UInt32]) {
-        var v: [MVert] = [], idx: [UInt32] = []
-        let segA = 24, segR = 12
-        let cx: Float = 0.040, cy: Float = 0.047, R: Float = 0.024
-        for i in 0...segA {
-            let th = -1.45 + 2.9 * Float(i) / Float(segA)
-            let P = V3(cx + R * cosf(th), cy + R * sinf(th), 0)
-            let n1 = V3(cosf(th), sinf(th), 0), n2 = V3(0, 0, 1)
-            for j in 0...segR {
-                let ph = Float(j) / Float(segR) * 2 * .pi
-                let d = n1 * cosf(ph) * 0.0052 + n2 * sinf(ph) * 0.0075
-                let nn = simd_normalize(n1 * cosf(ph) / 0.0052 + n2 * sinf(ph) / 0.0075)
-                v.append(MVert(pos: V4(P + d, 0), nrm: V4(nn, 0)))
-            }
-        }
-        let row = UInt32(segR + 1)
-        for i in 0..<segA {
-            for j in 0..<segR {
-                let a = UInt32(i) * row + UInt32(j)
-                idx += [a, a + 1, a + row, a + 1, a + row + 1, a + row]
-            }
-        }
-        return (v, idx)
+        return out
     }
 
     // ------------------------------------------------------------------ per frame
-    func step(dt: Float) { t += dt }
+    func step(dt: Float) { clock += Double(dt); gather() }
 
-    /// Each visit: a soft drizzle some days, a downpour others (heavier in the monsoon), and a different
-    /// moment in the mascot's glances.
-    private var pour: Float = 1
+    /// Water that was pushed aside and runs down: from the edge under the pointer's way, and from under a window that is dragged off.
+    private struct Push { var at = V2(), born: Float = -99, own: Float = 0 }        // at: on the main screen, as in Desk
+    private static let pushed = 6
+    private var pushes = [Push](repeating: Push(), count: RainStop.pushed), nextPush = 0, wipedFor: Float = 0, held: Set<UInt32> = []
+    private func gather() {
+        let d = shared.world.desk
+        guard d.on else { return }
+        func push(_ at: V2, after: Float) {
+            guard t - pushes[nextPush].born > 14 else { return }
+            pushes[nextPush] = Push(at: at, born: t + after, own: hash2i(Int32(truncatingIfNeeded: Int(t * 60)), Int32(nextPush)))
+            nextPush = (nextPush + 1) % RainStop.pushed
+        }
+        if d.over > 0.5 {
+            wipedFor += simd_length(V2((d.pointer.x - d.pointerBefore.x) * d.aspect, d.pointer.y - d.pointerBefore.y))
+            if wipedFor > 0.8 { wipedFor = 0; push(d.pointer + V2(0, 0.052), after: 0.5) }
+        }
+        for w in d.windows {
+            let was = held.contains(w.id)
+            if w.moving > 0.5, !was {
+                held.insert(w.id)
+                for k in 0..<2 { push(V2(w.rect.x + w.width * (0.16 + 0.42 * Float(k) + 0.26 * hash2i(Int32(truncatingIfNeeded: Int(t * 60)), Int32(k + 9))), w.rect.w + 0.008), after: 0.7 + 1.3 * Float(k)) }
+            } else if w.moving < 0.1, was { held.remove(w.id) }
+        }
+    }
+    /// Those drops now, on the pane as this screen sees it.
+    private func runPushed() {
+        for (k, p) in pushes.enumerated() {
+            let i = RainStop.columns + k, tau = t - p.born
+            guard tau > 0, tau < 40, rainOnly else { runs[i].b.z = 0; continue }
+            let q = cam.invViewProj * V4((p.at.x - CamView.screensX) * 2 - 1, 1 - (p.at.y - CamView.screensY) * 2, 0.5, 1), d = V3(q.x, q.y, q.z) / q.w - V3(cam.camPos.x, cam.camPos.y, cam.camPos.z)
+            guard d.z < -1e-4 else { runs[i].b.z = 0; continue }
+            let s = -cam.camPos.z / d.z, top = cam.camPos.y + d.y * s, x = cam.camPos.x + d.x * s
+            guard abs(x) < RainRoom.wide, top > 0.05, top < RainRoom.high else { runs[i].b.z = 0; continue }
+            // it swells first, then goes in fits and starts
+            let go = max(tau - 1.4, 0), v = 0.075 + 0.05 * p.own, w = 1.1 + 0.6 * p.own, way = go - (0.75 / w) * sinf(go * w) * smooth(0, 1.2, go), own = p.own * 90
+            let y = top - v * way, speed = 1 - 0.75 * cosf(go * w)
+            var run = RainRun(a: V4(y, 0, 0.0040 + 0.0012 * p.own, top), b: V4(own, v, smooth(0, 1.4, tau), clamp01(speed * 0.5) * smooth(0, 0.6, go)))
+            run.a.y = x - rainWayOff(top, own)
+            runs[i] = run
+        }
+    }
+    private var rainOnly: Bool { look.skyLo.w < 0.01 }
+
+    /// Each visit: a drizzle, steady rain or a downpour with gusts (heavier in the monsoon); the sun looks in on some afternoons.
+    private var pour: Float = 0.6, gust: Float = 0, sunny: Float = 0      // pour: 0 a drizzle … 1 a downpour
+    private var came: Float = 40, sunFrom: Float = 20, mist: Float = 0.7
+    private var stand = V3(), shift = V2(), hangs = V2(0.5, 0.5)           // where we stand, how the drops lie, where the leaf hangs
+    private var steamy: Float = 1          // how misted the pane is this time
     func prepare(_ visit: Visit) {
         plan = ActivityPlan(seed: visit.seed, options: [.nap, .hum, .curious])
         guard visit.seed != 0 else { return }
-        t = 40 + visit.r(1) * 1200
-        let wetSeason = shared.world.season.rain
-        pour = 0.55 + 0.45 * visit.r(2) + 0.25 * wetSeason
+        clock = Double(40 + visit.r(1) * 1200)
+        pushes = pushes.map { _ in Push() }; held = []; wipedFor = 0
+        came = t
+        pour = min(1, 0.08 + 0.78 * visit.r(2) + 0.22 * shared.world.season.rain)
+        gust = smooth(0.55, 0.95, pour)
+        sunny = visit.r(5) < 0.80 ? 1 : 0; sunFrom = 8 + 26 * visit.r(12)
+        steamy = 0.50 + 0.56 * visit.r(6); mist = 0.45 + 0.55 * visit.r(11)
+        stand = V3(visit.r(7) - 0.5, visit.r(8) - 0.5, visit.r(9) - 0.5)
+        shift = V2(visit.r(13), visit.r(14)); hangs = V2(visit.r(15), visit.r(16))
     }
 
-    /// The cat's walk across two low roofs across the street (in view azimuth/elevation, radians):
-    /// in from the tall block on the left, sits a while looking around, hops the alley gap, walks off.
-    /// Returns (azimuth, feet elevation, sitting 0…1, head turned toward us 0…1).
-    private static func catPath(_ p: Float) -> (Float, Float, Float, Float) {
-        let roofA: Float = 0.001, roofB: Float = -0.024     // the two roof lines (near-skyline columns -4, -3)
-        var x: Float, y: Float = roofA
-        if p < 0.12 {
-            x = mixf(-0.664, -0.600, smooth(0, 1, p / 0.12) * 0.3 + 0.7 * p / 0.12)
-        } else if p < 0.66 {
-            x = -0.600
-        } else if p < 0.75 {
-            x = mixf(-0.600, -0.540, (p - 0.66) / 0.09)
-        } else if p < 0.79 {
-            let k = (p - 0.75) / 0.04
-            x = mixf(-0.540, -0.486, k)
-            y = mixf(roofA, roofB, k) + 0.02 * sinf(.pi * k)
-        } else {
-            x = mixf(-0.486, -0.380, (p - 0.79) / 0.21)
-            y = roofB
+    /// The cat's walk along the ridge of the roof opposite: in from the left, sits a while looking around, walks on.
+    private static func catPath(_ p: Float) -> (Float, Float, Float) {
+        let x = p < 0.14 ? 0.30 * p / 0.14 : p < 0.66 ? 0.30 : mixf(0.30, 1, (p - 0.66) / 0.34)
+        return (x, smooth(0.14, 0.19, p) * (1 - smooth(0.61, 0.66, p)), smooth(0.24, 0.30, p) * (1 - smooth(0.46, 0.52, p)))
+    }
+
+    /// how many places for drops along the edge of what was wiped (= RAIN_RIM in 63_rain_wipe.metal)
+    private static let rim = 92 * 52
+    /// somebody wiped the glass a moment ago (it takes about a minute to mist over again)
+    private var wiping: Bool { (shared.world.desk.on && shared.world.desk.calm < 92) || knobs.has("WIPED") }
+
+    static let columns = 64
+    /// The drops running down the pane now. Each lets go, runs in fits and starts, and is off the pane long before the next one in its column.
+    private func run(_ much: Float) {
+        for k in 0..<RainStop.columns {
+            let c = Int32(k), P = 34 + 26 * hash2i(c, 1), u = t + hash2i(c, 2) * P * 3, n = (u / P).rounded(.down), ev = Int32(truncatingIfNeeded: Int(n)), tau = u - n * P
+            guard hash3i(c, ev, 3) <= 0.40 * much else { runs[k].b.z = 0; continue }
+            let v = 0.085 + 0.13 * hash3i(c, ev, 4), top = 1.43 - 0.95 * powf(hash3i(c, ev, 5), 1.5), r = 0.0036 + 0.0030 * hash3i(c, ev, 8), own = hash3i(c, ev, 9) * 90
+            // it swells where it stands, then goes; it halts, gathers, and goes on
+            let wait: Float = 2.5, go = max(tau - wait, 0), w = 0.9 + 0.7 * hash3i(c, ev, 6), way = go - (0.80 / w) * sinf(go * w) * smooth(0, 1.5, go) + 0.18 * sinf(go * 2.7 + own)  - 0.18 * sinf(own)
+            let speed = 1 - 0.80 * cosf(go * w) , x = ((Float(k) + 0.15 + 0.7 * hash3i(c, ev, 7)) / Float(RainStop.columns) * 2 - 1) * RainRoom.wide
+            let y = top - v * max(way, 0), fell = clamp01((top - y) / 1.0)
+            runs[k] = RainRun(a: V4(y, x, r * (1 + 0.45 * fell), top), b: V4(own, v, smooth(0, 2.2, tau), clamp01(speed * 0.55) * smooth(0, 0.6, go)))
         }
-        if p >= 0.79 { y = roofB }
-        let sit = smooth(0.12, 0.17, p) * (1 - smooth(0.61, 0.66, p))
-        let turn = smooth(0.24, 0.30, p) * (1 - smooth(0.46, 0.52, p))
-        return (x, y, sit, turn)
     }
 
-    func encode(_ e: MTLRenderCommandEncoder, size: V2, phase: Phase) {
-        let narrow = size.x / size.y < 1.4
-        // idle camera: from the room, off to the right, looking back across the sill and out of the glass
-        var eye = narrow ? V3(0.62, 0.42, 1.35) : V3(0.50, 0.37, 1.10)
-        eye += V3(sinf(t * 0.031) * 0.025, sinf(t * 0.043) * 0.012, sinf(t * 0.023) * 0.02)
-        var target = V3(-0.30, 0.17, -0.12) + V3(sinf(t * 0.027) * 0.015, 0, 0)
-        var fovy: Float = narrow ? 0.84 : 0.64
-        var rainK: Float = 1, cloudK: Float = 1, starK: Float = 0.04, dropsK: Float = 1, bokehR: Float = 1
-
+    /// Everything of this moment: the camera, the light, the weather, the mascot.
+    private func compose(_ size: V2, _ phase: Phase) {
+        let aspect = size.x / size.y, narrow = 1 - smooth(1.0, 1.45, aspect)
+        // from the room, off to the right, across the seat and out of the window; turned so that the mascot has its place in any shape of picture
+        var eye = V3(0.50, 0.375, 1.10) + V3(0.03, 0.08, 0.32) * narrow
+        eye += V3(stand.x * 0.17, stand.y * 0.055, stand.z * 0.11) * (1 - narrow)
+        eye += V3(sinf(t * 0.031) * 0.022, sinf(t * 0.043) * 0.010, sinf(t * 0.023) * 0.018)
+        var fovy = mixf(0.63, 0.80, narrow)
+        let seat = RainRoom.seat, across = tanf(fovy / 2) * aspect, yaw = atan2f(seat.x - eye.x, eye.z - seat.z) - atanf(mixf(-0.315 + 0.05 * stand.z, -0.05, narrow) * across)
+        var target = eye + dirFrom(yaw: yaw, pitch: mixf(-0.142, -0.13, narrow)) * 1.6 + V3(sinf(t * 0.027) * 0.012, 0, 0)
+        var rainK: Float = 1, drops: Float = 1, stars: Float = 0, bokeh: Float = 1
         switch phase {
         case .idle: break
         case .arriving(let a):
-            // start pressed up to the rainy glass, then pull back into the room
-            let k = powf(ease(clamp01((a - 0.06) / 0.94)), 1.35)
-            let e0 = V3(-0.06, 0.60, 0.13), t0 = V3(-0.10, 0.58, -1.0)
-            // back away from the glass first and stay high, so the mascot comes into view from a distance
-            let kz = powf(k, 0.6), ky = powf(k, 1.6)
-            eye = V3(mixf(e0.x, eye.x, k), mixf(e0.y, eye.y, ky), mixf(e0.z, eye.z, kz))
-            let kt = powf(k, 1.2), kty = powf(k, 2.4)    // keep looking out at the city until late, then settle down onto the sill
-            target = V3(mixf(t0.x, target.x, kt), mixf(t0.y, target.y, kty), mixf(t0.z, target.z, kt))
+            // pressed up to the wet glass, then back into the room
+            let k = powf(ease(clamp01((a - 0.06) / 0.94)), 1.35), e0 = V3(-0.10, 0.52, 0.15), t0 = e0 + dirFrom(yaw: -0.42, pitch: -0.03) * 1.2
+            // (away from the glass first, and high, so that the mascot comes into view from a distance)
+            eye = V3(mixf(e0.x, eye.x, k), mixf(e0.y, eye.y, powf(k, 1.6)), mixf(e0.z, eye.z, powf(k, 0.6)))
+            let kt = powf(k, 1.2)
+            target = V3(mixf(t0.x, target.x, kt), mixf(t0.y, target.y, powf(k, 2.0)), mixf(t0.z, target.z, kt))
             fovy = mixf(0.62, fovy, k)
-            bokehR = mixf(1.6, 1, k)
+            bokeh = mixf(1.5, 1, k)
         case .leaving(let l):
-            // the rain eases; we drift up to the glass and tilt up to a clearing, starry sky
-            let k = ease(clamp01(l / 0.85))
-            let tilt = ease(clamp01((l - 0.18) / 0.62))
-            let e1 = V3(-0.02, 0.74, 0.16)
-            let tMid = V3(-0.10, 0.55, -1.0)          // first we face the glass and the city lights
-            let t1 = e1 + dirFrom(yaw: -0.05, pitch: 1.0) * 2
+            // the rain eases; we go up to the glass and tilt up to a clearing, starry sky
+            let k = ease(clamp01(l / 0.85)), tilt = ease(clamp01((l - 0.18) / 0.62)), e1 = V3(-0.04, 0.70, 0.075)
+            let mid = e1 + dirFrom(yaw: -0.42, pitch: -0.05) * 1.2, up = e1 + dirFrom(yaw: -0.12, pitch: 0.86) * 2
             eye = eye + (e1 - eye) * k
-            let face = ease(clamp01(l / 0.3))
-            target = target + (tMid - target) * face
-            target = target + (t1 - target) * tilt
-            rainK = 1 - 0.9 * ease(l / 0.55)
-            dropsK = 1 - 0.75 * ease((l - 0.15) / 0.6)
-            cloudK = 1 - 0.75 * ease((l - 0.15) / 0.55)
-            starK = 0.04 + 0.96 * ease((l - 0.25) / 0.5)
-            bokehR = mixf(1, 1.25, k)
+            target = target + (mid - target) * ease(clamp01(l / 0.3))
+            target = target + (up - target) * tilt
+            rainK = 1 - 0.95 * ease(l / 0.55); drops = 1 - ease((l - 0.06) / 0.30); stars = ease((l - 0.22) / 0.36)
+            bokeh = mixf(1, 1.2, k)
         }
+        cam.setup(eye: eye, target: target, fovy: fovy, size: size, time: t, near: 0.02, far: 100)
 
-        rainK *= min(1.2, pour); dropsK *= min(1.15, 0.6 + 0.45 * pour)
-        // ---- the hour and the rare moments
-        let w = shared.world
-        let dayK = w.day, nightK = w.night
-        let dawnK: Float = w.morning ? w.dusk : 0
-        let lateK = smooth(0.5, 1.5, w.hour) * (1 - smooth(4.5, 5.5, w.hour))
-        var look = RainLook()
-        let useLate = lateK > 0.001
-        look.a = V4(dayK, nightK, dawnK, useLate ? lateK : dayK)
-        look.b.z = lateK
+        // ---- the hour
+        let w = shared.world, H = RainHour.at(w.hour)
         var idle = false
         if case .idle = phase { idle = true }
+        look.lamp = V4(RainRoom.lamp, H.lamp)
+        look.room = V4(H.room, clamp01(H.lamp * 1.05))
+        // the low sun: it finds a gap soon after we arrive, and again every few minutes
+        let since = t - came, round = (since - sunFrom).truncatingRemainder(dividingBy: 250), gapOpen = since < sunFrom ? 0 : smooth(0, 14, round) * (1 - smooth(125, 150, round))
+        let when = smooth(15.2, 16.2, w.hour) * (1 - smooth(17.7, 18.35, w.hour)), sun = sunny * when * gapOpen * (1 - stars)
+        // (when the sun comes in under the clouds the whole sky turns to gold with it)
+        let gold = V3(1, 1, 1) + (V3(1.10, 0.86, 0.62) - V3(1, 1, 1)) * sun
+        look.skyLo = V4(H.low * gold, stars); look.skyHi = V4(H.high * (V3(1, 1, 1) + (gold - V3(1, 1, 1)) * 0.25), steamy * (1 - 0.35 * w.day) * (1 - 0.8 * stars))
+        // in the morning the light sky lies low and comes in as a clear patch; later on the clouds only leave a gap over the hills
+        let early = smooth(6.4, 8.2, w.hour) * (1 - smooth(10.2, 11.8, w.hour)), gap = smooth(14.2, 15.8, w.hour) * (1 - smooth(18.2, 19.4, w.hour))
+        look.amb = V4(H.town, mist * (smooth(5.4, 7.4, w.hour) * (1 - smooth(10.2, 11.8, w.hour)) + 0.35 * gap))
+        look.sun = sun > 0.001 ? V4(V3(1.0, 0.50, 0.18) * (2.3 - 0.5 * smooth(16.5, 18.2, w.hour)) * sun, sun) : V4()
+        look.sunDir = V4(RainStop.sunAt.x, RainStop.sunAt.y, early, 0)
+        look.beam = V4(RainStop.sunWay, max(gap, 0.55 * early))
+        look.sky = V4(H.window + V3(0.10, 0.05, 0.01) * sun, 0)
+        look.clear = V4(w.day, w.dusk, w.night, 0)
+        look.lights = V4(H.on, H.keep, 2, bokeh)
         if idle, let p = w.moment("rain.lightning", t: t, every: 300, lasts: 10, chance: 0.5, salt: 41) {
-            // two soft pulses with a faint flicker before the first, far off behind the buildings
-            let f = 0.25 * rainPulse(p, 0.27, 0.012) + rainPulse(p, 0.31, 0.045) + 0.6 * rainPulse(p, 0.45, 0.07)
-            look.b.x = min(f, 1.2) * (1 - 0.5 * dayK)
-            look.b.y = -0.95 + 0.7 * hash2i(Int32(truncatingIfNeeded: Int(t / 300)), 913)
+            // two soft pulses with a faint flicker before the first, far off behind the hills
+            let f = 0.22 * rainPulse(p, 0.27, 0.012) + 0.68 * rainPulse(p, 0.31, 0.045) + 0.5 * rainPulse(p, 0.45, 0.07)
+            look.sky.w = min(f, 1.0) * (1 - 0.6 * w.day)
+            look.sunDir.w = -0.1 + 0.55 * hash2i(Int32(truncatingIfNeeded: Int(t / 300)), 913)
+            look.sky += V4(0.10, 0.115, 0.15, 0) * look.sky.w
         }
+        if idle, let p = w.moment("rain.powercut", t: t, every: 700, lasts: 22, chance: 0.5, salt: 47) {
+            // dark at once, and the big lamp in here too; the paper lamp only winks (it has a battery), and the town comes back street by street
+            look.lights.z = p < 0.10 ? 2 : p < 0.52 ? -0.2 : mixf(-0.05, 1.05, powf((p - 0.52) / 0.42, 1.25))
+            let dim = smooth(0.10, 0.106, p) * (1 - smooth(0.60, 0.64, p))
+            look.room *= V4(repeating: 1 - 0.55 * dim); look.lamp.w *= 1 + 0.10 * dim; look.room.w *= 1 - 0.8 * dim
+        }
+        look.cat = V4(); look.near = V4()
         if idle, let p = w.moment("rain.cat", t: t, every: 420, lasts: 24, chance: 0.5, salt: 43) {
-            let (x, y, sit, turn) = RainStop.catPath(p)
-            look.c = V4(x, y, sit, smooth(0, 0.04, p) * (1 - smooth(0.93, 1, p)))
-            look.d = V4(x / 0.010 * 2 * .pi, turn, 0, 0)
+            let (x, sit, turn) = RainStop.catPath(p), a = town.catWalk.0, b = town.catWalk.1, q = a + (b - a) * x
+            look.cat = V4(q.x, q.y, sit, smooth(0, 0.03, p) * (1 - smooth(0.95, 1, p)))
+            // and one on our own sill: in from the right, it sits down and looks in, and strolls on behind the mascot
+            let stop = 0.42 + 0.14 * narrow            // (on a tall screen further in, where the pane shows)
+            let go = p < 0.17 ? stop * smooth(0, 1, p / 0.17 * 0.5 + 0.25 * p / 0.17 + 0.25 * min(1, p / 0.17)) : p < 0.68 ? stop : stop + 0.98 * powf((p - 0.68) / 0.32, 1.25)
+            look.near = V4(0.36 - go, go / 0.285 / 0.40 * .pi, smooth(0.165, 0.205, p) * (1 - smooth(0.645, 0.685, p)), 1)
+            look.cat2 = V4(x * simd_length(b - a) / 0.0160 / 0.24 * .pi, turn, 0, 0)
         }
+        look.cat2.w = knobs.has("WIPED") ? 1 : 0          // (a test: all of the glass wiped clear)
 
-        var cam = Cam()
-        cam.setup(eye: eye, target: target, fovy: fovy, size: size, time: t, near: 0.02, far: 100)
-        // the lamp matters less when daylight fills the room
-        cam.p0 = V4(lamp, 0.55 * (1 - 0.45 * dayK - 0.15 * dawnK))
-        cam.p1 = V4(seat.x, seat.z, 0.16, rainK)
-        cam.p2 = V4(mug.x, mug.z, 0.045, cloudK)
-        cam.p3 = V4(starK, bokehR, dropsK, 0)
+        // ---- the weather
+        let gusts = 1 + gust * 0.35 * (vnoise(t * 0.13, 7) - 0.3)
+        look.rain = V4(rainK * (0.30 + 0.95 * pour) * gusts, drops, rainK * (0.25 + 1.30 * pour), gust)
+        look.visit = V4(shift.x, shift.y, pour, 1 - clamp01(look.lights.z))
+        if knobs.has("DRY") { look.rain.y = 0; look.rain.z = 0 }          // (a test: no drops on the glass)
+        run(look.rain.z); runPushed()
+        let late = smooth(0.4, 1.4, w.hour) * (1 - smooth(4.5, 5.6, w.hour))
+        let L = look.lights
+        traffic.move(town, t: t, clock: clock, since: since, burn: 0.30 + 0.70 * smooth(0.05, 0.6, H.on), dark: smooth(0.3, 0.9, H.on), late: late, density: max(1200, min(3300, size.y / (2 * tanf(fovy / 2))))) { l in
+            L.x * (1 - smooth(L.y - 0.03, L.y + 0.03, l.col.w)) * smooth(l.col.w - 0.02, l.col.w + 0.05, L.z)       // (= rain_on)
+        }
+        var gone: Float = 0          // (we pass under the leaf before we look up)
+        // drops land on the leaf: it dips and swings back
+        let hit = Int32(t / 1.9), u = t - Float(hit) * 1.9 - 0.8 * hash2i(hit, 61), dip = u > 0 ? expf(-u * 2.6) * sinf(u * 6.5) * (0.35 + 0.65 * hash2i(hit, 62)) : 0
+        if case .leaving(let l) = phase { gone = smooth(0.0, 0.34, l) }
+        look.leaf = V4(sinf(t * 0.33) * 0.5 + sinf(t * 0.21 + 1) * 0.5 + gust * 1.2 * (vnoise(t * 0.4, 3) - 0.5), 0.35 * dip * min(1.2, look.rain.x) + 0.2 * sinf(t * 0.27), hangs.x, hangs.y + gone * 2)
 
-        // mascot: sitting sideways on the cushion, looking out through the glass, now and then glancing back
+        // ---- the mascot: deep in its cushion, looking out, now and then a glance back
         var pose = Pose()
-        pose.scale = 0.30
-        pose.pos = seat + V3(0, 0.002, 0)
-        let glance = smooth(0.55, 0.85, sinf(t * 0.045 + 1.3) * 0.5 + 0.5)       // slow turn toward the room
-        let peek = smooth(0.7, 0.95, sinf(t * 0.13 + 0.4) * 0.5 + 0.5) * (1 - glance)
-        pose.yaw = 1.88 - 0.85 * glance - 0.18 * peek + 0.04 * sinf(t * 0.21)
-        pose.pitch = -0.03 + 0.012 * sinf(t * 1.1)          // breathing
+        pose.scale = 0.30; pose.pos = seat
+        let glance = smooth(0.55, 0.85, sinf(t * 0.045 + 1.3) * 0.5 + 0.5), peek = smooth(0.7, 0.95, sinf(t * 0.13 + 0.4) * 0.5 + 0.5) * (1 - glance)
+        pose.yaw = 1.80 - 0.80 * glance - 0.18 * peek + 0.04 * sinf(t * 0.21)
+        pose.pitch = -0.045 + 0.012 * sinf(t * 1.1)          // it leans back a little, and breathes
         pose.roll = 0.015 * sinf(t * 0.37)
         pose.open = eyeOpen(t)
         pose.look = V2(-0.35 * (1 - glance) + 0.25 * sinf(t * 0.09), 0.15 + 0.15 * sinf(t * 0.07) - 0.2 * glance)
-        for i in 0..<4 {
-            let fi = Float(i)
-            pose.legPitch[i] = 1.12 + 0.06 * sinf(t * 0.6 + fi * 1.3) + (i == 1 || i == 2 ? 0.05 : 0)
-            pose.legSwing[i] = (fi < 1.5 ? -1 : 1) * (0.05 + 0.02 * sinf(t * 0.4 + fi))
+        body = shared.lively(shared.activity(pose, plan: plan, t: t), cam: cam)
+        if body.placed == nil { let (a, k) = plan.at(t); Stance.sitting(&body, t: t, reach: 0.43, rise: 0.085, awake: a == .nap ? 1 - k : 1) }
+        look.seat = V4(body.placed == nil ? body.pos : seat, 1 - w.perch.away)
+        look.turn = V4(body.yaw, body.pitch, body.roll, pose.scale)
+    }
+
+    /// The small pictures the scene is put together from: the soft town with its lights, the leaf, the tracks on the pane, the mascot's shadow.
+    func prepass(_ cmd: MTLCommandBuffer, size: V2, phase: Phase) {
+        compose(size, phase)
+        let U = MemoryLayout<RainU>.stride
+        traffic.draw(cmd, sharp: wiping, dist: pictures.dist) { e in e.setVertexBytes(&look, length: U, index: 2); e.setFragmentBytes(&look, length: U, index: 2) }
+        func pass(_ tex: MTLTexture, _ draw: (MTLRenderCommandEncoder) -> Void) {
+            let rp = MTLRenderPassDescriptor()
+            rp.colorAttachments[0].texture = tex; rp.colorAttachments[0].loadAction = .clear; rp.colorAttachments[0].storeAction = .store; rp.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
+            guard let e = cmd.makeRenderCommandEncoder(descriptor: rp) else { return }
+            e.setVertexBytes(&look, length: U, index: 2); e.setFragmentBytes(&look, length: U, index: 2)
+            draw(e); e.endEncoding()
         }
-        let mc = seat + V3(0, 0.1, 0)
-        let toLamp = lamp - mc
-        let lampD2 = simd_length_squared(toLamp)
-        let winK = 1 + 2.4 * dayK + 0.5 * dawnK + 1.5 * look.b.x
-        var rig = LightRig(keyDir: V4(simd_normalize(toLamp), 0), keyCol: V4(1.0, 0.70, 0.47, 0) * (cam.p0.w / (lampD2 + 0.02)) * 0.95,
-                           rimDir: V4(simd_normalize(V3(-0.25, 0.35, -1)), 0),
-                           rimCol: V4(0.16, 0.26, 0.40, 0) * (1 - 0.25 * nightK) * winK + V4(0.14, 0.10, 0.04, 0) * dayK,
-                           ambTop: V4(0.055, 0.050, 0.055, 0) + V4(0.045, 0.052, 0.062, 0) * dayK,
-                           ambBot: V4(0.075, 0.050, 0.035, 0) + V4(0.02, 0.02, 0.02, 0) * dayK, fog: V4(0, 0, 0, 0))
+        func town(_ e: MTLRenderCommandEncoder, _ pso: MTLRenderPipelineState, _ day: MTLTexture, _ lamp: MTLTexture, blur: Float) {
+            e.setRenderPipelineState(pso)
+            e.setFragmentTexture(day, index: 0); e.setFragmentTexture(lamp, index: 1); e.setFragmentTexture(pictures.dist, index: 2)
+            traffic.bind(e)
+            e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+            traffic.soft(e, radius: blur)
+            if look.lights.x > 0.01 {
+                var T = V4(t, 0, 0, 0)
+                e.setRenderPipelineState(discPSO)
+                e.setVertexBuffer(lampVB, offset: 0, index: 0); e.setVertexBytes(&T, length: 16, index: 3)
+                e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: self.town.lamps.count)
+            }
+            if traffic.any {
+                e.setRenderPipelineState(carPSO); e.setVertexTexture(pictures.dist, index: 2)
+                e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: 6)
+            }
+            e.setRenderPipelineState(leafPSO)
+            e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 64)
+        }
+        pass(soft) { e in town(e, softPSO, pictures.daySoft, pictures.lampSoft, blur: 0.015 * look.lights.w) }
+        if wiping {
+            let w = look.lights.w
+            look.lights.w = w * 0.60
+            pass(half) { e in town(e, halfPSO, pictures.day, pictures.lamp, blur: 0.0055) }
+            look.lights.w = w
+        }
+        pass(leaf) { e in e.setRenderPipelineState(leafPSO); e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 64) }
+        pass(tracks) { e in
+            e.setRenderPipelineState(trackPSO)
+            runs.withUnsafeBytes { e.setVertexBytes($0.baseAddress!, length: $0.count, index: 0) }
+            e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 146, instanceCount: runs.count)
+        }
+        if let c = cmd.makeComputeCommandEncoder() {
+            c.setComputePipelineState(shadePSO); c.setTexture(shade, index: 0); c.setBytes(&look, length: U, index: 2)
+            c.dispatchThreads(MTLSize(width: shade.width, height: shade.height, depth: 1), threadsPerThreadgroup: MTLSize(width: 8, height: 8, depth: 1))
+            if wiping {
+                shared.stir.bind(c)
+                c.setComputePipelineState(wipePSO); c.setTexture(wipe, index: 0)
+                c.dispatchThreads(MTLSize(width: wipe.width, height: wipe.height, depth: 1), threadsPerThreadgroup: MTLSize(width: 16, height: 16, depth: 1))
+                c.setComputePipelineState(rimPSO); c.setBuffer(rimVB, offset: 0, index: 0); c.setBytes(&cam, length: MemoryLayout<Cam>.stride, index: 1)
+                c.dispatchThreads(MTLSize(width: RainStop.rim, height: 1, depth: 1), threadsPerThreadgroup: MTLSize(width: 32, height: 1, depth: 1))
+            }
+            c.endEncoding()
+        }
+    }
 
-        e.setRenderPipelineState(propPSO)
-        e.setDepthStencilState(gpu.depthWrite)
+    func encode(_ e: MTLRenderCommandEncoder, size: V2, phase: Phase) {
+        let C = MemoryLayout<Cam>.stride, U = MemoryLayout<RainU>.stride
         e.setCullMode(.none)
-        e.setVertexBuffer(propVB, offset: 0, index: 0)
-        e.setVertexBytes(&cam, length: MemoryLayout<Cam>.stride, index: 1)
-        e.setFragmentBytes(&cam, length: MemoryLayout<Cam>.stride, index: 1)
-        e.setFragmentBytes(&look, length: MemoryLayout<RainLook>.stride, index: 2)
-        e.drawIndexedPrimitives(type: .triangle, indexCount: propCount, indexType: .uint32, indexBuffer: propIB, indexBufferOffset: 0)
-
-        shared.drawMascot(e, cam: &cam, pose: shared.activity(pose, plan: plan, t: t), rig: &rig)
-
+        // first what stands in front, then the room
+        let mc = RainRoom.seat + V3(0, 0.1, 0), way = simd_normalize(V3(-0.2, 0.9, 2.4) - mc), l = look
+        var rig = LightRig(keyDir: V4(way, 0), keyCol: V4(l.room.x, l.room.y, l.room.z, 0) * 3 + V4(1.0, 0.60, 0.30, 0) * 0.35 * l.lamp.w, rimDir: V4(simd_normalize(V3(-0.25, 0.35, -1)), 0), rimCol: V4(l.sky.x, l.sky.y, l.sky.z, 0) * 0.9,
+                           ambTop: V4(l.sky.x, l.sky.y, l.sky.z, 0) * 0.30 + V4(0.02, 0.018, 0.018, 0), ambBot: V4(l.room.x, l.room.y, l.room.z, 0) * 0.5, fog: V4())
+        e.setFragmentBytes(&look, length: U, index: 4)
+        shared.drawMascot(e, cam: &cam, pose: body, rig: &rig, pso: body.placed == nil ? mascotPSO : nil)
+        e.setCullMode(.none)
         e.setRenderPipelineState(roomPSO)
-        e.setDepthStencilState(gpu.depthRead)
-        e.setFragmentBytes(&cam, length: MemoryLayout<Cam>.stride, index: 1)
-        e.setFragmentTexture(cityBlur, index: 0)
-        e.setFragmentTexture(citySharp, index: 1)
-        e.setFragmentTexture(useLate ? lateBlur : dayBlur, index: 2)
-        e.setFragmentTexture(useLate ? lateSharp : daySharp, index: 3)
-        e.setFragmentBytes(&look, length: MemoryLayout<RainLook>.stride, index: 2)
-        e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        e.setDepthStencilState(gpu.depthWrite)
+        e.setVertexBytes(&cam, length: C, index: 1); e.setFragmentBytes(&cam, length: C, index: 1)
+        e.setVertexBytes(&look, length: U, index: 2); e.setFragmentBytes(&look, length: U, index: 2)
+        e.setVertexBuffer(room.vb, offset: 0, index: 0); e.setVertexBuffer(room.light, offset: 0, index: 3)
+        for (i, tex) in [room.map, room.teak, room.plaster, room.knit, shade, soft].enumerated() { e.setFragmentTexture(tex, index: i) }
+        e.drawIndexedPrimitives(type: .triangle, indexCount: room.count, indexType: .uint32, indexBuffer: room.ib, indexBufferOffset: 0)
 
-        e.setRenderPipelineState(steamPSO)
+        // the pane and what stands and runs on it
+        e.setRenderPipelineState(panePSO)
+        for (i, tex) in [soft, pictures.day, pictures.lamp, tracks, film, beads, leaf, wiping ? wipe : unwiped, half].enumerated() { e.setFragmentTexture(tex, index: i) }
+        traffic.bind(e, first: 9); e.setFragmentTexture(pictures.dist, index: 11)
+        e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
         e.setDepthStencilState(gpu.depthRead)
-        e.setVertexBytes(&cam, length: MemoryLayout<Cam>.stride, index: 1)
-        e.setFragmentBytes(&cam, length: MemoryLayout<Cam>.stride, index: 1)
-        e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6)
+        e.setVertexTexture(tracks, index: 3); e.setVertexTexture(wiping ? wipe : unwiped, index: 7)
+        if look.rain.y > 0.01 {
+            e.setRenderPipelineState(dropPSO)
+            e.setVertexBuffer(dropVB, offset: 0, index: 0)
+            e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: dropCount)
+            if wiping {
+                e.setVertexBuffer(rimVB, offset: 0, index: 0)
+                e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: RainStop.rim)
+            }
+            e.setRenderPipelineState(runPSO)
+            runs.withUnsafeBytes { e.setVertexBytes($0.baseAddress!, length: $0.count, index: 0) }
+            e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: runs.count)
+        }
+        // the down on the cushion, against whatever is behind it
+        e.setRenderPipelineState(downPSO)
+        e.setVertexBuffer(room.vb, offset: 0, index: 0); e.setVertexBuffer(room.light, offset: 0, index: 3); e.setFragmentTexture(shade, index: 4)
+        e.drawIndexedPrimitives(type: .triangle, indexCount: room.wool.count, indexType: .uint32, indexBuffer: room.ib, indexBufferOffset: room.wool.lowerBound * 4, instanceCount: 4)
+        var mug = V4(RainRoom.mug + V3(0, 0.080, 0), 0)
+        e.setRenderPipelineState(steamPSO)
+        e.setVertexBytes(&mug, length: 16, index: 3)
+        e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
     }
 }

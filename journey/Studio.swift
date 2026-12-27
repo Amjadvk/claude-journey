@@ -1,5 +1,5 @@
 // Clawper — studio: the mascot alone on a flat colour with a soft floor shadow. Not part of the journey;
-// only used to render the app icon (JOURNEY_STUDIO="r g b [yaw]" adds it as place 7 for --snapshot).
+// only used to render the app icon (JOURNEY_STUDIO="r g b [yaw]" adds it as the last place for --snapshot).
 import Metal
 import simd
 

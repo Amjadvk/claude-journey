@@ -3,7 +3,7 @@
 // usage: swift tools/make-icon.swift <frame.png> <cropX> <cropY> <cropSize> <out.iconset>
 // The Clawper icon (from 3.1.0): artwork supplied by Amjad, kept at assets/icon-source.png (1254 px):
 //   swift tools/make-icon.swift assets/icon-source.png 0 0 1254 AppIcon.iconset && iconutil -c icns AppIcon.iconset -o assets/AppIcon.icns
-// (journey/Studio.swift can still render the mascot alone on a flat colour: JOURNEY_STUDIO="r g b", place 7.)
+// (journey/Studio.swift can still render the mascot alone on a flat colour: JOURNEY_STUDIO="r g b", the place after the last.)
 import AppKit
 let a = CommandLine.arguments
 let src = NSImage(contentsOfFile: a[1])!.cgImage(forProposedRect: nil, context: nil, hints: nil)!

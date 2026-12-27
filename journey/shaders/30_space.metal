@@ -137,9 +137,6 @@ fragment float4 space_bg_fs(FSOut in [[stage_in]], constant Cam& C [[buffer(1)]]
   float3 dr = float3(d.x * cy - d.z * sy, d.y, d.x * sy + d.z * cy);
   float2 uv = float2(atan2(dr.x, -dr.z) / 6.2831853 + 0.5, 0.5 - asin(clamp(dr.y, -1.0, 1.0)) / 3.1415927);
   float3 col = neb.sample(linWrap, uv).rgb;
-  col += starField(dr, 110.0, t, 0.24, 12.0, C.viewport.w);
-  col += starField(dr, 260.0, t, 0.06, 2.5, C.viewport.w);
-  col += starField(dr, 520.0, t, 0.03, 0.8, C.viewport.w) * 0.6;
   col += shootingStars(in.ndc, t, C.viewport);
   if (C.p3.x >= 0.0) col += space_comet(d, C.p3.x, C.sunDir.xyz, C.viewport.w);
 

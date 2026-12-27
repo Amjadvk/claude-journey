@@ -36,16 +36,8 @@ final class CloudNoise {
         guard let n = gpu.device.makeTexture(descriptor: d) else { throw JourneyError(description: "no cloud noise") }
         texture = n
         // baked straight away on its own (~8 ms of GPU) while the engine starts, so it never lands in a frame
-        // when a place appears; later command buffers on the queue run after it
-        if let cmd = gpu.queue.makeCommandBuffer() {
-            bake(cmd)
-            cmd.commit()
-            // JOURNEY_TIME_BAKE=1 prints how long the GPU took (testing)
-            if ProcessInfo.processInfo.environment["JOURNEY_TIME_BAKE"] != nil {
-                cmd.waitUntilCompleted()
-                print(String(format: "cloud noise bake: %.2f ms", (cmd.gpuEndTime - cmd.gpuStartTime) * 1000))
-            }
-        }
+        // when a place appears
+        gpu.once("cloud noise") { cmd, _ in bake(cmd) }
     }
 
     func bake(_ cmd: MTLCommandBuffer) {
@@ -62,7 +54,7 @@ final class VClouds {
     /// the fragment slot the sky shaders read the clouds from
     static let texIndex = 12
     /// JOURNEY_CLOUDS=old keeps the painted cloud decks (for comparing)
-    static let enabled = ProcessInfo.processInfo.environment["JOURNEY_CLOUDS"] != "old"
+    static let enabled = knobs["CLOUDS"] != "old"
 
     /// What a place says about its clouds this frame.
     struct Look {

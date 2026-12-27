@@ -7,8 +7,10 @@ import simd
 
 enum Quality: String {
     case low, med, high
-    /// fraction of the native backing resolution we render at
-    var renderScale: Double { switch self { case .low: 0.5; case .med: 0.67; case .high: 1.0 } }
+    /// the size of the finished picture, as a share of the desktop's pixels
+    var drawScale: Double { self == .low ? 0.5 : 1 }
+    /// the size the scene itself is drawn at, as a share of the screen's real pixels (then enlarged, see present_fs)
+    var sceneScale: Double { switch self { case .low: 0.5; case .med: 0.75; case .high: 1.0 } }
     var blades: Int { switch self { case .low: 90_000; case .med: 150_000; case .high: 220_000 } }
     var nebula: Int { self == .low ? 2048 : 4096 }
 }
@@ -18,6 +20,8 @@ struct JourneyError: Error, CustomStringConvertible { let description: String }
 final class GPU {
     let device: MTLDevice
     let queue: MTLCommandQueue
+    /// for work the pictures on screen needn't wait for (see `once`)
+    let aside: MTLCommandQueue
     let lib: MTLLibrary
     static let hdr: MTLPixelFormat = .rgba16Float
     static let depthFmt: MTLPixelFormat = .depth32Float
@@ -30,17 +34,18 @@ final class GPU {
 
     init(device: MTLDevice) throws {
         self.device = device
-        guard let q = device.makeCommandQueue() else { throw JourneyError(description: "no command queue") }
-        queue = q
+        guard let q = device.makeCommandQueue(), let a = device.makeCommandQueue() else { throw JourneyError(description: "no command queue") }
+        queue = q; aside = a
         var dir = GPU.shaderDir ?? Bundle.main.resourceURL?.appendingPathComponent("Shaders")
-        if let env = ProcessInfo.processInfo.environment["JOURNEY_SHADERS"] { dir = URL(fileURLWithPath: env) }
+        if let env = knobs["SHADERS"] { dir = URL(fileURLWithPath: env) }
         guard let dir else { throw JourneyError(description: "no shader folder") }
         let urls = ((try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? [])
             .filter { $0.pathExtension == "metal" }
             .sorted { $0.lastPathComponent < $1.lastPathComponent }
         if urls.isEmpty { throw JourneyError(description: "no shaders in \(dir.path)") }
-        let src = try urls.map { try String(contentsOf: $0, encoding: .utf8) }.joined(separator: "\n")
+        let src = try urls.map { try String(contentsOf: $0, encoding: .utf8) }.joined(separator: "\n"), t0 = CACurrentMediaTime()
         lib = try device.makeLibrary(source: src, options: MTLCompileOptions())
+        if knobs.has("TIME_START") { print(String(format: "  shaders: %.0f ms", (CACurrentMediaTime() - t0) * 1000)) }
         func ds(_ cmp: MTLCompareFunction, _ write: Bool) -> MTLDepthStencilState {
             let d = MTLDepthStencilDescriptor(); d.depthCompareFunction = cmp; d.isDepthWriteEnabled = write
             return device.makeDepthStencilState(descriptor: d)!
@@ -48,9 +53,43 @@ final class GPU {
         depthWrite = ds(.lessEqual, true)
         depthRead = ds(.lessEqual, false)
         depthOff = ds(.always, false)
+        let half = device.supportsFamily(.apple4) && !knobs.has("INTEL") ? lib.makeFunction(name: "half_cs") : nil
+        halfPSO = try half.map(device.makeComputePipelineState)
     }
+    func compute(_ name: String) throws -> MTLComputePipelineState {
+        guard let f = lib.makeFunction(name: name) else { throw JourneyError(description: "missing shader \(name)") }
+        return try device.makeComputePipelineState(function: f)
+    }
+    /// paints a texture's next smaller copy (see Halves); nil where macOS does it
+    let halfPSO: MTLComputePipelineState?
 
-    enum Blend { case none, additive }
+    // ---- work that is done once, out of sight, such as painting a texture ----
+    /// Set on a thread that builds a place while another is on screen.
+    static let gentle = DispatchSpecificKey<Bool>()
+    static var isGentle: Bool { DispatchQueue.getSpecific(key: GPU.gentle) == true }
+    private static let timing = knobs.has("TIME_BAKE")
+    /// Hands over such work on a queue of its own. The graphics chip finishes what it has begun before it turns to the next picture,
+    /// so a long job is cut into `pieces`, and while another place is on screen every piece leaves the pictures a turn.
+    func once(_ what: String, pieces: Int = 1, gentle: Bool = GPU.isGentle, _ work: (MTLCommandBuffer, Int) throws -> Void) rethrows {
+        for k in 0..<pieces {
+            guard let cmd = aside.makeCommandBuffer() else { return }
+            try work(cmd, k)
+            cmd.commit()
+            if gentle || GPU.timing { cmd.waitUntilCompleted() }
+            if GPU.timing { print(String(format: "  once: %@ %d/%d: %.1f ms", what, k + 1, pieces, (cmd.gpuEndTime - cmd.gpuStartTime) * 1000)) }
+            if gentle { Thread.sleep(forTimeInterval: 0.006) }
+        }
+    }
+    /// A slice of a painting: the program adds `from` (buffer 9) to its own place.
+    static func slice(_ c: MTLComputeCommandEncoder, from: SIMD3<UInt32>, _ size: MTLSize, group: MTLSize = MTLSize(width: 8, height: 8, depth: 1)) {
+        var f = from
+        c.setBytes(&f, length: MemoryLayout<SIMD3<UInt32>>.stride, index: 9)
+        c.dispatchThreads(size, threadsPerThreadgroup: group)
+    }
+    /// Waits until all of it is done: before the first picture that needs it.
+    func settle() { if let c = aside.makeCommandBuffer() { c.commit(); c.waitUntilCompleted() } }
+
+    enum Blend { case none, additive, over }
     func pso(_ vs: String, _ fs: String, format: MTLPixelFormat = GPU.hdr, samples: Int = GPU.samples,
              depth: Bool = true, blend: Blend = .none, alphaToCoverage: Bool = false) throws -> MTLRenderPipelineState {
         let d = MTLRenderPipelineDescriptor()
@@ -69,6 +108,11 @@ final class GPU {
             c.rgbBlendOperation = .add; c.alphaBlendOperation = .add
             c.sourceRGBBlendFactor = .one; c.destinationRGBBlendFactor = .one
             c.sourceAlphaBlendFactor = .zero; c.destinationAlphaBlendFactor = .one
+        } else if blend == .over {
+            let c = d.colorAttachments[0]!
+            c.isBlendingEnabled = true
+            c.sourceRGBBlendFactor = .sourceAlpha; c.destinationRGBBlendFactor = .oneMinusSourceAlpha
+            c.sourceAlphaBlendFactor = .zero; c.destinationAlphaBlendFactor = .one
         }
         return try device.makeRenderPipelineState(descriptor: d)
     }
@@ -82,8 +126,46 @@ final class GPU {
         d.textureType = samples > 1 ? .type2DMultisample : .type2D
         d.sampleCount = samples
         d.usage = usage
-        d.storageMode = mode
+        d.storageMode = storage(mode)
         return device.makeTexture(descriptor: d)!
+    }
+    /// What Apple's graphics chips can do and those of Intel Macs can't: pictures that never leave the chip, and pictures shared with the processor.
+    func storage(_ mode: MTLStorageMode) -> MTLStorageMode {
+        guard !apple else { return mode }
+        return mode == .memoryless ? .private : mode == .shared ? .managed : mode
+    }
+    private(set) lazy var apple = device.supportsFamily(.apple1) && !knobs.has("INTEL")          // (JOURNEY_INTEL=1: a test of the other way)
+}
+
+/// The smaller copies (mip levels) of pictures that are painted anew for every frame. macOS makes each level in a pass of its own, and every
+/// pass costs the processor something; as steps of one compute pass they cost next to nothing. (For what is painted once a blit is fine.)
+final class Halves {
+    private let gpu: GPU
+    /// each picture's levels, seen as pictures of their own
+    private var levels: [ObjectIdentifier: (list: [MTLTexture], used: Int)] = [:], turn = 0
+    init(_ gpu: GPU) { self.gpu = gpu }
+    /// what a picture needs to allow for it
+    static let usage: MTLTextureUsage = [.shaderRead, .shaderWrite]
+    /// As the last thing in a compute pass (none: in one of its own), which ends with it.
+    func paint(_ cmd: MTLCommandBuffer, _ pictures: [MTLTexture], last c: MTLComputeCommandEncoder? = nil) {
+        guard let pso = gpu.halfPSO else {
+            c?.endEncoding()
+            if let b = cmd.makeBlitCommandEncoder() { for t in pictures { b.generateMipmaps(for: t) }; b.endEncoding() }
+            return
+        }
+        guard let c = c ?? cmd.makeComputeCommandEncoder() else { return }
+        turn += 1
+        if levels.count > pictures.count, turn % 256 == 0 { levels = levels.filter { turn - $0.value.used < 256 } }          // (made for another size of screen)
+        c.setComputePipelineState(pso)
+        for t in pictures {
+            let id = ObjectIdentifier(t), list = levels[id]?.list ?? (0..<t.mipmapLevelCount).compactMap { t.makeTextureView(pixelFormat: t.pixelFormat, textureType: .type2D, levels: $0..<($0 + 1), slices: 0..<1) }
+            levels[id] = (list, turn)
+            for i in 1..<max(1, list.count) {
+                c.setTexture(list[i - 1], index: 0); c.setTexture(list[i], index: 1)
+                c.dispatchThreads(MTLSize(width: list[i].width, height: list[i].height, depth: 1), threadsPerThreadgroup: MTLSize(width: 8, height: 8, depth: 1))
+            }
+        }
+        c.endEncoding()
     }
 }
 
@@ -117,21 +199,61 @@ protocol Stop: AnyObject {
     /// Chooses this visit's look (camera, weather, what the mascot is doing). Called as the trip here
     /// starts, before the place comes into view.
     func prepare(_ visit: Visit)
+    /// Whether all of that is done (a place may get ready on a thread of its own).
+    var settled: Bool { get }
     /// Work drawn into the stop's own textures before the scene pass (in the same command buffer).
     func prepass(_ cmd: MTLCommandBuffer, size: V2, phase: Phase)
-    /// Temporal anti-aliasing while this place is on screen by itself. Only for a place whose camera holds
-    /// still (moves well under a tenth of a pixel a frame): the history is blended in place, without motion
-    /// vectors, and anything that does move is kept sharp by clamping the history to the new frame.
-    var temporalAA: Bool { get }
+    /// How far ahead of the camera the mascot sits (m): the view leans after the pointer about that point.
+    var pivot: Float { get }
+    /// The share of the depth range its things near us are drawn in (the rest is for what is far off).
+    var depthSpan: Float { get }
+    /// How the mascot falls here: 1 as on Earth, less when it floats (under water, in space).
+    var gravity: Float { get }
+    /// Whether the mascot leaves its seat to look over your windows here.
+    var perches: Bool { get }
+    /// How much the view bends where the pointer and the windows stir it: 1 under water, 0 in air (see Stir.lens).
+    var waterBend: Float { get }
 }
 extension Stop {
+    var pivot: Float { 5 }
+    var depthSpan: Float { 1 }
+    var gravity: Float { 1 }
+    var perches: Bool { true }
+    var waterBend: Float { 0 }
     var maxFPS: Int { 120 }
     var bigScreenScale: Double { 1 }
     func prepass(_ cmd: MTLCommandBuffer, size: V2, phase: Phase) {}
-    var temporalAA: Bool { false }
     var viewYawLimit: Float { 1.2 }
     var alwaysNight: Bool { false }
     func prepare(_ visit: Visit) {}
+    var settled: Bool { true }
+}
+
+/// Stands in for a place left out of a test run (JOURNEY_ONLY).
+private final class BlankStop: Stop {
+    let name = "Blank", arrives = Channel.dark, leaves = Channel.dark
+    func step(dt: Float) {}
+    func encode(_ e: MTLRenderCommandEncoder, size: V2, phase: Phase) {}
+}
+
+/// A place nobody is at: its name and its manners, but none of its pictures (see Engine.letGo).
+final class RestingStop: Stop {
+    let name: String, arrives, leaves: Channel, viewYawLimit: Float, alwaysNight: Bool, maxFPS: Int, bigScreenScale: Double
+    let pivot, gravity, waterBend: Float, perches: Bool
+    init(_ s: Stop) {
+        name = s.name; arrives = s.arrives; leaves = s.leaves; viewYawLimit = s.viewYawLimit; alwaysNight = s.alwaysNight
+        maxFPS = s.maxFPS; bigScreenScale = s.bigScreenScale; pivot = s.pivot; gravity = s.gravity; waterBend = s.waterBend; perches = s.perches
+        if knobs.has("TIME_START"), let i = Place.cards.firstIndex(where: { $0.name == name }), Place.cards[i] != (name, arrives, leaves, alwaysNight) { print("  \(name): its card in Place.cards is WRONG") }
+    }
+    /// Before it was ever built.
+    init(_ i: Int) {
+        (name, arrives, leaves, alwaysNight) = Place.cards[i]
+        viewYawLimit = 1.2; maxFPS = 120; bigScreenScale = 1; pivot = 5; gravity = 1; waterBend = 0; perches = true
+    }
+    /// (testing: a place was drawn before it was built)
+    static var drawn = 0
+    func step(dt: Float) {}
+    func encode(_ e: MTLRenderCommandEncoder, size: V2, phase: Phase) { RestingStop.drawn += 1 }
 }
 
 /// One stretch of the day's itinerary: arrive at `place` at `start`, set off for the next place at `end`
@@ -139,15 +261,20 @@ extension Stop {
 struct Leg { let place: Int; let start: Double; let end: Double }
 
 /// Where each place sits in the journey (the order of Engine.stops).
-enum Place { static let meadow = 0, space = 1, deep = 2, rain = 3, aurora = 4, clouds = 5, pond = 6 }
+enum Place {
+    static let meadow = 0, space = 1, deep = 2, rain = 3, aurora = 4, clouds = 5, pond = 6, shore = 7, paper = 8, clock = 9, count = 10
+    /// What the journey and the menus have to know of a place that isn't built: the same as in its own file.
+    static let cards: [(name: String, arrives: Channel, leaves: Channel, alwaysNight: Bool)] = [
+        ("The Meadow", .sky, .up, false), ("Deep Space", .up, .down, false), ("The Deep", .down, .dark, false), ("Rainy Window", .dark, .sky, false),
+        ("Aurora Lake", .dark, .sky, true), ("The Highlands", .up, .up, false), ("Koi Pond", .down, .sky, false), ("Glowing Shore", .sky, .dark, false),
+        ("Paper Valley", .sky, .dark, false), ("Clockwork", .dark, .sky, false)]
+}
 
 final class Journey {
     let count: Int
     private let arrives: [Channel]
     private let leaves: [Channel]
     private let nightOnly: [Bool]
-    /// set by the engine each frame: daylight weight (night-only places can't blend into day)
-    var daylight: Float = 0
     var index = 0
     /// the usual time at one place (the Journey Pace menu); each leg of the day varies around it
     var stay: Double = 15 * 60
@@ -172,7 +299,10 @@ final class Journey {
     var scheduled = false
     private(set) var legs: [Leg] = []
     /// seconds since local midnight, fed by the engine each frame
-    var wall: Double = 0
+    var wall: Double = 0 {
+        // (when it goes back, at midnight or after a night's sleep, so does the end of a choice from the menu)
+        didSet { if wall < oldValue - 60 { overrideUntil -= oldValue - wall } }
+    }
     /// after a jump from the menu the itinerary waits until this time before taking over again
     private var overrideUntil: Double = -1
 
@@ -181,10 +311,50 @@ final class Journey {
         self.nightOnly = nightOnly ?? Array(repeating: false, count: arrives.count)
     }
 
+    /// places left out: still being built
+    var closed: Set<Int> = []
     /// places reachable seamlessly from place `i`
-    func routes(from i: Int) -> [Int] { (0..<count).filter { $0 != i && arrives[$0] == leaves[i] } }
+    func routes(from i: Int) -> [Int] { (0..<count).filter { $0 != i && arrives[$0] == leaves[i] && !closed.contains($0) } }
     var next: Int { target ?? routes(from: index).first ?? (index + 1) % count }
-    var duration: Double { fading ? min(travel, 9) : travel }
+    /// how long the trip under way takes: settled as it sets off, whatever is chosen meanwhile
+    private(set) var duration = 75.0
+
+    // ---- the grand tour ---------------------------------------------------------------------------
+    /// Every open place once, about a minute at each; then the day's itinerary takes over again.
+    private(set) var touring = false
+    private var tour: [Int] = []
+    private var tourLength = 1
+    static let tourStay: Double = 60
+    /// how far the tour has got, for the menu: this stop (from 1) and how many there are
+    var tourStop: (at: Int, of: Int) { (tourLength - tour.count - (travelP == nil ? 0 : 1), tourLength) }
+
+    func startTour() {
+        tour = tourOrder(from: target ?? index)
+        tourLength = tour.count + 1
+        touring = true
+        if travelP == nil { clock = 0 }
+    }
+    func endTour() { touring = false; tour = []; overrideUntil = -1; if travelP == nil { clock = 0 } }
+
+    /// The order with the fewest cuts to black.
+    private func tourOrder(from start: Int) -> [Int] {
+        var known = [Int: (cuts: Int, next: Int)]()
+        func best(_ at: Int, _ left: Int) -> (cuts: Int, next: Int) {
+            if left == 0 { return (0, -1) }
+            if let k = known[left << 5 | at] { return k }
+            var r = (cuts: Int.max, next: -1)
+            for n in 0..<count where left & (1 << n) != 0 {
+                let c = (leaves[at] == arrives[n] ? 0 : 1) + best(n, left & ~(1 << n)).cuts
+                if c < r.cuts { r = (c, n) }
+            }
+            known[left << 5 | at] = r
+            return r
+        }
+        var left = (0..<count).reduce(0) { $1 == start || closed.contains($1) ? $0 : $0 | 1 << $1 }
+        var at = start, out: [Int] = []
+        while left != 0 { at = best(at, left).next; out.append(at); left &= ~(1 << at) }
+        return out
+    }
 
     /// Builds the day's itinerary from the day's random numbers (`r(key)` → 0…1). Routes stay seamless;
     /// at each fork the choice leans on the hour (the polar-night lake after dark, the clouds by day), and
@@ -207,6 +377,7 @@ final class Journey {
                 if let best = routes(from: p).map({ hops[$0] }).min(), best < 99 { hops[p] = best + 1; changed = true }
             }
         }
+        let shortest = Double(routes(from: home).map { hops[$0] }.min() ?? 3)
         var t: Double = 0
         var k = 10
         while t < 86400 + stay * 2 && out.count < 5000 {
@@ -216,8 +387,8 @@ final class Journey {
             // heading home for midnight: allow for every remaining stay being a long one, and keep them short
             let homeward = t + Double(hops[place] + 1) * (stay * 1.9 + travel) > 86400
             if homeward && place != home { len = min(len, max(120, stay)) }
-            // at the lake, leaving only makes sense if a whole loop back fits before midnight
-            if t > 0 && place == home && (homeward || t + len + 4 * (stay + travel) > 86400) {
+            // at the lake, leaving only makes sense if the shortest way round and back fits before midnight
+            if t > 0 && place == home && t + len + shortest * (stay + travel) + 900 > 86400 {
                 // back at the lake for the night: stay through midnight, where tomorrow's route takes over
                 out.append(Leg(place: place, start: t, end: max(t + len, 86400 + 600)))
                 break
@@ -234,8 +405,11 @@ final class Journey {
             let weights: [Float] = opts.map { o in
                 var w: Float = 1
                 if nightOnly[o] { w = nightNow ? 1.6 : 0.2 }               // the polar lake: evenings and nights
-                if o == Place.clouds { w = nightNow ? 0.6 : 1.8 }           // above the clouds: mostly by day
-                if o == Place.pond { w = nightNow ? 0.35 : 1.3 }            // the koi pond: mostly by day
+                if o == Place.clouds { w = nightNow ? 0.6 : 1.8 }           // the balloon: mostly by day
+                if o == Place.meadow { w = nightNow ? 0.8 : 1.4 }
+                if o == Place.shore { w = nightNow ? 2.4 : 0.6 }           // the shore: mostly after dark, when it glows
+                if o == Place.paper { w = 0.7 }
+                if o == Place.clock { w = 1.3 }
                 if o == Place.space && place == Place.meadow { w = nightNow ? 1.6 : 0.8 }   // straight up into space at night
                 if let prev = out.dropLast().last, prev.place == o { w *= 0.5 }
                 return w
@@ -260,7 +434,7 @@ final class Journey {
     }
     /// where the itinerary wants the journey at wall time w: the leg's place, or (during the travel
     /// window at its end) the next leg's place
-    private func scheduledPlace(at w: Double) -> (place: Int, leg: Int)? {
+    func scheduledPlace(at w: Double) -> (place: Int, leg: Int)? {
         guard let i = legIndex(at: w) else { return nil }
         if w >= legs[i].end, i + 1 < legs.count { return (legs[i + 1].place, i + 1) }
         return (legs[i].place, i)
@@ -280,9 +454,17 @@ final class Journey {
         let fresh = r.filter { $0 != previous }
         return (fresh.isEmpty ? r : fresh).randomElement()!
     }
+    /// Whether a place can be shown yet (nil: they all can). A trip there waits until it can.
+    var ready: ((Int) -> Bool)?
+    /// the trip that waits
+    private var wanted: (to: Int, leg: Int)?
+    var waiting: Bool { wanted != nil }
     private func begin(to t: Int, leg: Int = -1) {
+        guard ready?(t) ?? true else { wanted = (t, leg); return }
+        wanted = nil
         target = t
-        fading = leaves[index] != arrives[t] || (nightOnly[index] != nightOnly[t] && daylight > 0.3)
+        fading = leaves[index] != arrives[t]
+        duration = fading ? min(travel, 9) : (touring ? min(travel, 34) : travel)
         travelP = 0; clock = 0
         willVisit?(t, leg)
     }
@@ -296,6 +478,10 @@ final class Journey {
                 target = nil; fading = false; travelP = nil; clock = 0
                 arriveHandlers.forEach { $0(index) }
             } else { travelP = p }
+        } else if let w = wanted {
+            begin(to: w.to, leg: w.leg)
+        } else if touring {
+            if clock >= Self.tourStay { if tour.isEmpty { endTour() } else { begin(to: tour.removeFirst()) } }
         } else if scheduled && !deterministic {
             if wall < overrideUntil { return }
             if let want = scheduledPlace(at: wall), want.place != index { begin(to: want.place, leg: want.leg) }
@@ -306,12 +492,14 @@ final class Journey {
     /// Jump straight to where the itinerary says (launch, waking from sleep).
     func syncToSchedule() {
         guard scheduled, !deterministic, let want = scheduledPlace(at: wall) else { return }
+        touring = false; tour = []
         overrideUntil = -1
-        index = want.place; target = nil; travelP = nil; fading = false; clock = 0
+        index = want.place; target = nil; travelP = nil; fading = false; clock = 0; wanted = nil
         willVisit?(index, want.leg)
     }
     func travelNow() {
         if travelP == nil {
+            if touring { if tour.isEmpty { endTour() } else { begin(to: tour.removeFirst()) }; return }
             if scheduled { overrideUntil = nextChange(after: wall) }
             begin(to: pickNext())
         }
@@ -319,13 +507,20 @@ final class Journey {
     /// travel to a chosen place (seamless if the route allows, otherwise through black)
     func go(to i: Int) {
         guard i >= 0 && i < count else { return }
+        touring = false; tour = []
         if scheduled { overrideUntil = nextChange(after: wall) }
+        if travelP != nil, i == target { return }          // (that is where we are going)
         if travelP != nil { index = target ?? index; target = nil; travelP = nil }
+        wanted = nil
         if i != index { begin(to: i) }
     }
+    /// test hook: move a frozen trip on to progress p
+    func seek(_ p: Double) { if travelP != nil { travelP = p; clock = p * duration } }
     /// test hook: freeze the journey at a given travel progress, optionally toward a given place
+    /// Where it was last time; nothing is made ready for it.
+    func begin(at i: Int) { index = max(0, i) % count; wanted = nil; target = nil; travelP = nil; clock = 0 }
     func force(index: Int, travel p: Double?, to: Int? = nil) {
-        self.index = index % count
+        self.index = index % count; wanted = nil
         willVisit?(self.index, -1)
         if let p {
             begin(to: to ?? pickNext())
@@ -334,18 +529,68 @@ final class Journey {
     }
 }
 
-struct PostU { var a = V4(); var b = V4(); var c = V4() }
+struct PostU { var a = V4(); var b = V4(); var c = V4(); var d = V4() }
+
+/// Testing: how long each pass of a frame takes on the GPU (`JOURNEY_PASSES=1` with --snapshot).
+final class PassTimer {
+    private let buf: MTLCounterSampleBuffer
+    private var names: [String] = []
+    private var sums: [String: (v: Double, f: Double, n: Int, minV: Double, minF: Double)] = [:], order: [String] = []
+    init?(_ device: MTLDevice) {
+        guard device.supportsCounterSampling(.atStageBoundary),
+              let set = device.counterSets?.first(where: { $0.name == MTLCommonCounterSet.timestamp.rawValue }) else { return nil }
+        let d = MTLCounterSampleBufferDescriptor()
+        d.counterSet = set; d.sampleCount = 256; d.storageMode = .shared
+        guard let b = try? device.makeCounterSampleBuffer(descriptor: d) else { return nil }
+        buf = b
+    }
+    func start() { names = [] }
+    func time(_ rp: MTLRenderPassDescriptor, _ name: String) {
+        guard names.count < 60, let a = rp.sampleBufferAttachments[0] else { return }
+        let i = names.count * 4
+        a.sampleBuffer = buf
+        a.startOfVertexSampleIndex = i; a.endOfVertexSampleIndex = i + 1
+        a.startOfFragmentSampleIndex = i + 2; a.endOfFragmentSampleIndex = i + 3
+        names.append(name)
+    }
+    /// Call once the frame's command buffer has completed.
+    func collect() {
+        guard !names.isEmpty, let data = try? buf.resolveCounterRange(0..<(names.count * 4)) else { return }
+        data.withUnsafeBytes { raw in
+            let t = raw.bindMemory(to: MTLCounterResultTimestamp.self)
+            for (k, n) in names.enumerated() {
+                let v = Double(t[k * 4 + 1].timestamp &- t[k * 4].timestamp) / 1e6, f = Double(t[k * 4 + 3].timestamp &- t[k * 4 + 2].timestamp) / 1e6
+                guard v < 1000, f < 1000 else { continue }
+                if sums[n] == nil { order.append(n) }
+                let s = sums[n] ?? (0, 0, 0, 1000, 1000)
+                sums[n] = (s.v + v, s.f + f, s.n + 1, min(s.minV, v), min(s.minF, f))
+            }
+        }
+    }
+    /// The average frame's passes, or the quickest seen of each.
+    func report(best: Bool = false) -> String {
+        order.map { n in
+            let s = sums[n]!, v = best ? s.minV : s.v / Double(s.n), f = best ? s.minF : s.f / Double(s.n)
+            return String(format: "  %-14@ corners %5.2f ms   pixels %5.2f ms", n as NSString, v, f)
+        }.joined(separator: "\n")
+    }
+}
 
 /// Per-screen render targets (each screen can have its own size).
 final class RenderTargets {
     var w = 0, h = 0
-    var sceneTex: [MTLTexture] = []
+    var scene: MTLTexture?
+    /// the place that is coming up, only while both are drawn
+    var other: MTLTexture?
     var msaaColor, msaaDepth, b1, b1t, b2, b2t: MTLTexture?
-    // temporal anti-aliasing: two textures taking turns as this frame's result and the next frame's history
-    var taa: [MTLTexture] = []
-    var history: MTLTexture?        // the last result (may be another size after a resolution change)
-    var taaFrame = 0                // picks this frame's sub-pixel offset
-    var taaPlace = -1, taaJumps = -1
+    /// the finished picture at the scene's size, when the screen has more pixels than the scene is drawn at
+    var ldr: MTLTexture?
+    /// the cloud a trip goes through (Trips.swift), only while it does
+    var cloud: [MTLTexture] = []
+    /// where each place looked from last, for one that sets up its camera only while it is drawn
+    var lastCam: [ObjectIdentifier: Cam] = [:]
+    /// gives the space back; the next frame makes it again
+    func forget() { scene = nil; other = nil; msaaColor = nil; msaaDepth = nil; b1 = nil; b1t = nil; b2 = nil; b2t = nil; ldr = nil; cloud = []; w = 0; h = 0 }
 }
 
 final class Engine {
@@ -361,53 +606,54 @@ final class Engine {
     var captionsOn = true
     var ambience: Ambience?
 
-    private let downPSO, blurPSO, compositePSO, taaPSO: MTLRenderPipelineState
-    /// Temporal anti-aliasing settings, tuned on the Meadow at 4K (`--snapshot` with JOURNEY_SNAP_FLICKER measures
-    /// them). JOURNEY_TAA=0 turns it off; the others override: _JITTER the sub-pixel offsets (pixels), _SHARP the
-    /// sharpen after it, _FILTER the new frame's resampling (higher = sharper), _CLIP the history's clip box
-    /// (spreads), _MOTION "start,full,share": how much a neighbourhood's average must change before the new
-    /// frame gets that bigger share (less smear on swaying near grass, a little more crawl there).
-    var temporalAA = ProcessInfo.processInfo.environment["JOURNEY_TAA"] != "0"     // the lock screen turns it off
-    private let taaJitter = Float(ProcessInfo.processInfo.environment["JOURNEY_TAA_JITTER"] ?? "") ?? 0.7
-    private let taaSharp = Float(ProcessInfo.processInfo.environment["JOURNEY_TAA_SHARP"] ?? "") ?? 0.4
-    private let taaFilter = Float(ProcessInfo.processInfo.environment["JOURNEY_TAA_FILTER"] ?? "") ?? 4
-    private let taaClip = Float(ProcessInfo.processInfo.environment["JOURNEY_TAA_CLIP"] ?? "") ?? 1.1
-    private let taaMotion: [Float] = {
-        let v = (ProcessInfo.processInfo.environment["JOURNEY_TAA_MOTION"] ?? "").split(separator: ",").compactMap { Float($0) }
-        return v.count == 3 ? v : [0.3, 1.0, 0.5]
-    }()
-    /// counts clock jumps (a wake, a long stall): the picture's history is stale after one
-    private(set) var clockJumps = 0
+    private let downPSO, blurPSO, compositePSO, compositeSmallPSO, presentPSO, presentOverPSO, bendPSO, bendSmallPSO: MTLRenderPipelineState
+    /// the glow's steps as one compute pass (nil: passes of their own)
+    private let glowPSO: (down: MTLComputePipelineState, blur: MTLComputePipelineState)?
+    /// even edges against bright things (Apple GPUs only, see resolve_tile)
+    private let resolvePSO: MTLRenderPipelineState?
     var grain: Float = 1
     private let mainTargets = RenderTargets()
+    /// what the screens that show the same view share
+    let same = SamePicture()
+    /// The mascot is out at one of the main screen's windows, while the other screens see it at home: they need pictures of their own.
+    var apart: Bool { world.perch.busy || (testApart > 0 && Int(simTime / testApart) % 2 == 1) }
+    private let testApart = knobs.double("APART") ?? 0          // testing: every so many seconds
     private var time: Float = 0
-    private var lastNow: CFTimeInterval = 0
     private var captionTex: MTLTexture?
     private var captionAspect: Float = 1
     private var captionClock: Float = 99
 
-    init(device: MTLDevice, quality: Quality) throws {
+    /// `frugal`: only the place that is needed is built, when it is needed (the app and the lock screen); otherwise all of them, now.
+    init(device: MTLDevice, quality: Quality, frugal: Bool = false) throws {
+        let t0 = CACurrentMediaTime()
+        func told(_ what: String) { if knobs.has("TIME_START") { print(String(format: "  %@: at %.0f ms", what, (CACurrentMediaTime() - t0) * 1000)) } }
         gpu = try GPU(device: device)
         self.quality = quality
         shared = try SharedObjects(gpu: gpu, world: world)
-        let space = try Engine.makeSpace(gpu: gpu, shared: shared, quality: quality, look: Engine.spaceLook(world))
-        stops = [try MeadowStop(gpu: gpu, shared: shared, quality: quality),
-                 space,
-                 try DeepStop(gpu: gpu, shared: shared, quality: quality),
-                 try RainStop(gpu: gpu, shared: shared, quality: quality),
-                 try AuroraStop(gpu: gpu, shared: shared, quality: quality),
-                 try CloudsStop(gpu: gpu, shared: shared, quality: quality),
-                 try PondStop(gpu: gpu, shared: shared, quality: quality)]
-        if let spec = ProcessInfo.processInfo.environment["JOURNEY_STUDIO"] {
+        told("shared things ready")
+        self.frugal = frugal && !knobs.has("KEEP")
+        stops = self.frugal ? (0..<Place.count).map { RestingStop($0) } : try Engine.makeStops(gpu: gpu, shared: shared, quality: quality, world: world)
+        told("places made")
+        gpu.settle()
+        told("places painted")
+        if let spec = knobs["STUDIO"] {
             stops.append(try StudioStop(gpu: gpu, shared: shared, spec: spec))
         }
         journey = Journey(arrives: stops.map { $0.arrives }, leaves: stops.map { $0.leaves },
                           nightOnly: stops.map { $0.alwaysNight })
+        if !knobs.has("ALL") { journey.closed = Engine.unfinished }
         downPSO = try gpu.pso("fsq_vs", "bloom_down_fs", samples: 1, depth: false)
         blurPSO = try gpu.pso("fsq_vs", "blur_fs", samples: 1, depth: false)
+        // (the blur works on blocks of 32 x 32 at once, which not every chip may allow)
+        if gpu.halfPSO != nil, let soft = try? gpu.compute("glow_blur_cs"), soft.maxTotalThreadsPerThreadgroup >= 32 * 32 { glowPSO = (try gpu.compute("glow_down_cs"), soft) } else { glowPSO = nil }
         compositePSO = try gpu.pso("fsq_vs", "composite_fs", format: .bgra8Unorm_srgb, samples: 1, depth: false)
-        taaPSO = try gpu.pso("fsq_vs", "taa_fs", samples: 1, depth: false)
-        journey.arriveHandlers.append { [weak self] i in self?.showCaption(i) }
+        compositeSmallPSO = try gpu.pso("fsq_vs", "composite_fs", format: .rgb10a2Unorm, samples: 1, depth: false)
+        bendPSO = try gpu.pso("fsq_vs", "composite_bend_fs", format: .bgra8Unorm_srgb, samples: 1, depth: false)
+        bendSmallPSO = try gpu.pso("fsq_vs", "composite_bend_fs", format: .rgb10a2Unorm, samples: 1, depth: false)
+        presentPSO = try gpu.pso("fsq_vs", "present_fs", format: .bgra8Unorm_srgb, samples: 1, depth: false)
+        presentOverPSO = try gpu.pso("fsq_vs", "present_over_fs", format: .bgra8Unorm_srgb, samples: 1, depth: false)
+        resolvePSO = Engine.makeResolve(gpu)
+        journey.arriveHandlers.append { [weak self] i in self?.showCaption(i); self?.world.perch.reset() }
         journey.willVisit = { [weak self] i, leg in self?.prepareVisit(i, leg: leg) }
         world.dayChanged.append { [weak self] in self?.rebuildItinerary(); self?.refreshSpace() }
         spaceBuilt = Engine.spaceLook(world)
@@ -416,13 +662,107 @@ final class Engine {
         rebuildItinerary()
     }
 
+    /// Places still being built: not on the day's route, in the menus or in the list of sightings (JOURNEY_ALL=1 opens them).
+    static let unfinished: Set<Int> = []
+    /// Every place, in the order of `Place`.
+    private static func makeStops(gpu: GPU, shared: SharedObjects, quality: Quality, world: World) throws -> [Stop] {
+        // testing: JOURNEY_ONLY=7,1 starts only those places (the others stay blank), so a test run is ready sooner
+        let only = knobs["ONLY"].map { Set($0.split(separator: ",").compactMap { Int($0) }) }
+        return try (0..<Place.count).map { i in
+            guard only?.contains(i) ?? true else { return BlankStop() }
+            let before = gpu.device.currentAllocatedSize, t = Date(), s = try makePlace(i, gpu: gpu, shared: shared, quality: quality, space: spaceLook(world))
+            if knobs.has("MEMORY") || knobs.has("TIME_START") { print("  place \(i) built: +\((gpu.device.currentAllocatedSize - before) >> 20) MB in \(Int(Date().timeIntervalSince(t) * 1000)) ms") }
+            return s
+        }
+    }
+    private static func makePlace(_ i: Int, gpu: GPU, shared: SharedObjects, quality: Quality, space: String) throws -> Stop {
+        switch i {
+        case Place.meadow: return try MeadowStop(gpu: gpu, shared: shared, quality: quality)
+        case Place.space: return try makeSpace(gpu: gpu, shared: shared, quality: quality, look: space)
+        case Place.deep: return try DeepStop(gpu: gpu, shared: shared, quality: quality)
+        case Place.rain: return try RainStop(gpu: gpu, shared: shared, quality: quality)
+        case Place.aurora: return try AuroraStop(gpu: gpu, shared: shared, quality: quality)
+        case Place.clouds: return try CloudsStop(gpu: gpu, shared: shared, quality: quality)
+        case Place.pond: return try LotusStop(gpu: gpu, shared: shared, quality: quality)
+        case Place.shore: return try ShoreStop(gpu: gpu, shared: shared, quality: quality)
+        case Place.paper: return try PaperStop(gpu: gpu, shared: shared, quality: quality)
+        default: return try ClockStop(gpu: gpu, shared: shared, quality: quality)
+        }
+    }
+
+    // ---- only what is needed is kept --------------------------------------------------------------
+    /// All the places together take well over a gigabyte. The app and the lock screen keep only the one they are at: a place is
+    /// let go once it has been left, and built again just before a trip there. That happens on a thread of its own and takes
+    /// a fraction of a second; the journey stays where it is meanwhile (Journey.ready), so nothing stutters.
+    private var frugal = false
+    private let builder: DispatchQueue = {
+        let q = DispatchQueue(label: "clawper.places", qos: .userInitiated)
+        q.setSpecific(key: GPU.gentle, value: true)
+        return q
+    }()
+    private let builtLock = NSLock()
+    /// finished by the builder and not yet taken in (nil: it could not be built)
+    private var built: [Int: Stop?] = [:]
+    private var building: Set<Int> = [], tryAgain: [Int: Double] = [:]
+    private var spaceComing = ""
+
+    private func keepOnlyWhatIsNeeded() {
+        frugal = true
+        journey.ready = { [weak self] i in self?.isReady(i) ?? true }
+        journey.arriveHandlers.append { [weak self] i in self?.letGo(but: i) }
+    }
+    /// Straight there (at launch, after sleep): nothing else is on screen, so it is built here, as fast as it goes.
+    private func buildNow(_ i: Int) {
+        guard stops[i] is RestingStop, !isReady(i, start: false) else { return }
+        if building.contains(i) { builder.sync {}; _ = isReady(i, start: false); return }
+        let space = Engine.spaceLook(world)
+        do {
+            stops[i] = try Engine.makePlace(i, gpu: gpu, shared: shared, quality: quality, space: space)
+            gpu.settle()
+            if i == Place.space { spaceBuilt = space; spacePending = false }
+        } catch { NSLog("Journey: place \(i): \(error)"); tryAgain[i] = CACurrentMediaTime() + 30 }
+    }
+    private func letGo(but here: Int) {
+        guard frugal else { return }
+        let old = stops.enumerated().filter { $0.offset < Place.count && $0.offset != here && !($0.element is RestingStop) }
+        // (and places built for a trip that was then called off)
+        builtLock.lock(); let unused = built.filter { $0.key != here }; for i in unused.keys { built.removeValue(forKey: i) }; builtLock.unlock()
+        building.subtract(unused.keys)
+        guard !old.isEmpty || !unused.isEmpty else { return }
+        for (i, s) in old { stops[i] = RestingStop(s) }
+        builder.async { withExtendedLifetime((old, unused)) {} }        // (giving that much memory back takes a moment too)
+        builder.asyncAfter(deadline: .now() + 3) { malloc_zone_pressure_relief(nil, 0) }
+    }
+    private func isReady(_ i: Int, start: Bool = true) -> Bool {
+        guard stops[i] is RestingStop else { return true }
+        builtLock.lock(); let done = built.removeValue(forKey: i); builtLock.unlock()
+        if let done {
+            building.remove(i)
+            guard let s = done else { tryAgain[i] = CACurrentMediaTime() + 30; return false }
+            stops[i] = s
+            if i == Place.space { spaceBuilt = spaceComing; spacePending = false }
+            return true
+        }
+        guard start, !building.contains(i), CACurrentMediaTime() > tryAgain[i] ?? 0 else { return false }
+        building.insert(i)
+        let space = Engine.spaceLook(world)
+        if i == Place.space { spaceComing = space }
+        builder.async { [weak self, gpu, shared, quality] in
+            let s: Stop?
+            do { s = try Engine.makePlace(i, gpu: gpu, shared: shared, quality: quality, space: space); gpu.settle() } catch { NSLog("Journey: place \(i): \(error)"); s = nil }
+            guard let self else { return }
+            self.builtLock.lock(); self.built[i] = .some(s); self.builtLock.unlock()
+        }
+        return false
+    }
+
     // ---- Deep Space changes its look from day to day ----------------------------------------------
-    /// Today's Deep Space: the ring plane most days, otherwise the planetrise or the nebula.
+    /// Today's Deep Space: inside the rings, or over the edge of a planet at dawn (the nebula, b, is too soft to keep up).
     /// JOURNEY_SPACE=a|b|c pins one, =classic the original scene.
     static func spaceLook(_ w: World) -> String {
-        if let s = ProcessInfo.processInfo.environment["JOURNEY_SPACE"] { return s }
+        if let s = knobs["SPACE"] { return s }
         let r = w.dayRandom(300)
-        return r < 0.45 ? "c" : (r < 0.75 ? "a" : "b")
+        return r < 0.2 ? "c" : "a"
     }
     static func makeSpace(gpu: GPU, shared: SharedObjects, quality: Quality, look: String) throws -> Stop {
         if look == "classic" { return try SpaceStop(gpu: gpu, shared: shared, quality: quality) }
@@ -433,8 +773,9 @@ final class Engine {
     private var spacePending = false
     /// Rebuilds Deep Space for a new day's look, but only while it is out of view (it bakes its sky).
     private func refreshSpace() {
+        if frugal { spacePending = false; return }          // (it is built anew for every visit)
         let want = Engine.spaceLook(world)
-        guard want != spaceBuilt else { spacePending = false; return }
+        guard want != spaceBuilt, !(stops[Place.space] is RestingStop) else { spacePending = false; return }
         if journey.index == 1 || (journey.travelP != nil && journey.next == 1) { spacePending = true; return }
         if let s = try? Engine.makeSpace(gpu: gpu, shared: shared, quality: quality, look: want) {
             stops[1] = s; spaceBuilt = want; spacePending = false
@@ -442,12 +783,10 @@ final class Engine {
     }
 
     // ---- the day: itinerary, each visit's look, and the event of the day -------------------------
-    /// JOURNEY_VISIT=<n> pins every visit's seed (snapshots)
-    private let forcedVisit = ProcessInfo.processInfo.environment["JOURNEY_VISIT"].flatMap(UInt64.init)
-
     /// Follow the day's wall-clock itinerary (the app and the lock screen; not snapshots).
     func followItinerary() {
         journey.scheduled = true
+        if !knobs.has("KEEP") { keepOnlyWhatIsNeeded() }
         rebuildItinerary()
         journey.syncToSchedule()
     }
@@ -460,7 +799,7 @@ final class Engine {
     func visit(for i: Int, leg: Int) -> Visit {
         var v = Visit()
         v.leg = leg
-        if let f = forcedVisit {
+        if let f = knobs["VISIT"].flatMap(UInt64.init) {          // (testing: pins every visit's seed)
             v.seed = f &* 0x9E37_79B9_7F4A_7C15 &+ UInt64(i)
         } else if journey.deterministic {
             v.seed = UInt64(i) &* 0x9E37_79B9_7F4A_7C15
@@ -468,17 +807,30 @@ final class Engine {
             let k = leg >= 0 ? UInt64(leg) : UInt64(world.wallClock / 60) &* 31 &+ 7777
             v.seed = (world.daySeed ^ (k &* 0xD6E8_FEB8_6659_FD93)) &+ UInt64(i) &* 0x9E37_79B9_7F4A_7C15
         }
+        if !journey.deterministic {
+            if journey.legs.indices.contains(leg) { v.starts = journey.legs[leg].start; v.ends = journey.legs[leg].end }
+            else { v.starts = world.wallClock + (journey.travelP == nil ? 0 : journey.duration) }
+        }
         let s = world.season
         if v.r(901) < s.rain { v.wet = 0.35 + 0.65 * v.r(902) }
         v.snowing = s.snow > 0.15 && v.r(903) < s.snowfall
-        if let w = ProcessInfo.processInfo.environment["JOURNEY_WET"].flatMap(Float.init) { v.wet = w }
-        if ProcessInfo.processInfo.environment["JOURNEY_SNOWING"] != nil { v.snowing = true }
+        if let w = knobs.float("WET") { v.wet = w }
+        if knobs.has("SNOWING") { v.snowing = true }
         return v
     }
     private func prepareVisit(_ i: Int, leg: Int) {
+        if knobs.has("UNDRESSED") { print("visit to \(i), leg \(leg), wet \(visit(for: i, leg: leg).wet)") }
         guard i >= 0 && i < stops.count else { return }
-        stops[i].prepare(visit(for: i, leg: leg))
+        // straight there: it can't wait, and all the others can go
+        if i < Place.count { buildNow(i) }
+        if journey.travelP == nil { letGo(but: i) }
+        let v = visit(for: i, leg: leg)
+        if i == Place.pond { pondWet = v.wet }
+        stops[i].prepare(v)
+        shared.settle.expect(v, at: i)
     }
+    /// how hard it rains on the pond this time, for its sound
+    private var pondWet: Float = 0
 
     /// One special moment a day at a set time, the same on every Mac: the rarest moment that suits the
     /// place and the light on a leg between late morning and evening.
@@ -492,7 +844,7 @@ final class Engine {
         }
         func fits(_ leg: Leg) -> [Moments.Info] {
             let night = isNight(leg)
-            return Moments.all.filter { $0.place == leg.place && ($0.night == nil || $0.night == night) }
+            return Moments.all.filter { $0.place == leg.place && ($0.night == nil || $0.night == night) && !Moments.dated.contains($0.key) }
         }
         var chosen: (Leg, Moments.Info)?
         // some evenings (about two in five) the special moment is a legendary one: a meteor shower, a red aurora
@@ -522,71 +874,58 @@ final class Engine {
     var currentName: String { stops[journey.index].name }
     var nextName: String { stops[journey.next].name }
 
-    /// Advance to wall-clock `now` (shared by every screen's view, so it only counts once). Each frame drawn
-    /// moves time by exactly one frame of the view's rate, because each one is shown for exactly one frame
-    /// (the views present with a minimum duration). The moment a frame starts drawing is no guide: when the
-    /// GPU queue is full, draws arrive bunched (one 33 ms late, the next right after it) while the screen still
-    /// changes every 16.7 ms, and timing by them makes the picture stand still for a frame, then jump two.
-    /// Slow drift against the real clock is trimmed by under 1% a frame (invisible); only a real stall, more
-    /// than two frames behind, catches up in bigger steps.
-    func tick(now: CFTimeInterval, interval: Double) {
-        if lastNow == 0 { lastNow = now; lastDraw = now; cadence = 1; clockJumps += 1; return }   // first frame, or resumed
-        let raw = now - lastNow
-        if raw > 0.25 { lastNow = now; lastDraw = now; clockJumps += 1; step(min(raw, 0.1)); return }   // a long stall (or a wake)
-        // how many screen frames each drawn frame stays up, on average (1 while the GPU keeps up)
-        cadence += (min(4, max(0.5, (now - lastDraw) / interval)) - cadence) * 0.1
-        lastDraw = now
-        var n = max(1, cadence.rounded())
-        let lag = raw / interval - n               // how far the picture's time trails the clock, in frames
-        if lag > 1.5 { n += (lag - 0.5).rounded(.down) }      // a frame really was missed: catch up
-        else if lag < -0.7 { if n <= 1 { return }; n -= 1 }   // ahead of the clock: hold back
-        let dt = interval * n * (1 + min(0.008, max(-0.008, lag * 0.01)))
-        lastNow += dt
-        step(dt)
+    /// Every screen has its own clock, and each draw first brings the one shared world to that screen's moment. So a 60 Hz monitor
+    /// beside a 120 Hz MacBook moves as evenly as the MacBook does, instead of repeating whatever the other screen drew last.
+    private var clocks: [ObjectIdentifier: ScreenClock] = [:]
+    private var worldAt = 0.0
+    func tick(by who: ObjectIdentifier? = nil, now: CFTimeInterval, interval: Double) {
+        let at = clocks[who ?? ObjectIdentifier(self), default: ScreenClock()].next(now: now, interval: interval), ahead = at - worldAt
+        if worldAt == 0 { worldAt = at; return }      // the first frame, or resumed
+        guard ahead > 0.0015 else { return }          // another screen has just brought the world here
+        worldAt = at
+        step(ahead > 0.25 ? 0.1 : ahead)
     }
-    private var lastDraw: CFTimeInterval = 0, cadence = 1.0
+    func resume() { worldAt = 0; clocks = [:] }
+
     /// The highest frame rate any place on screen asks for.
     var maxFPS: Int {
         var r = stops[journey.index].maxFPS
         if journey.travelP != nil { r = min(r, stops[journey.next].maxFPS) }
         return r
     }
-    func resume() { lastNow = 0 }
-
-    /// With two screens, one view keeps the shared clock and the others only draw. If each moved it by its own
-    /// frame interval, a 30 fps screen (or a second screen out of step with the first) would round the clock a
-    /// frame ahead, and the other screen would show the same moment twice, then jump.
-    private var clockOwner: ObjectIdentifier?
-    private var ownerSeen: CFTimeInterval = 0
-    func tick(by who: ObjectIdentifier, now: CFTimeInterval, interval: Double) {
-        if let o = clockOwner, o != who, now - ownerSeen < 0.25 { return }   // another screen keeps time
-        clockOwner = who; ownerSeen = now
-        tick(now: now, interval: interval)
-    }
-    /// Gives the clock to the fastest screen that is drawing (the app picks it when frame rates change).
-    func handClock(to who: ObjectIdentifier?) {
-        guard who != clockOwner else { return }
-        clockOwner = who; ownerSeen = CACurrentMediaTime()
-    }
-
     /// total animation time stepped so far (the pacing log compares it with when frames reach the screen)
     private(set) var simTime: Double = 0
+    /// the app's look at the desktop, just before each step (DeskWatch)
+    var beforeStep: ((Float) -> Void)?
     func step(_ dt: Double) {
+        beforeStep?(Float(dt))
         simTime += dt
         journey.wall = world.wallClock
         if !frozen { journey.advance(dt) }
+        // (it could not be built when it was needed at once: as soon as it can)
+        if stops[journey.index] is RestingStop, isReady(journey.index) {
+            let due = journey.scheduled ? journey.scheduledPlace(at: world.wallClock) : nil
+            stops[journey.index].prepare(visit(for: journey.index, leg: due?.place == journey.index ? due?.leg ?? -1 : -1))
+        }
         let f = Float(dt)
-        time += f
+        time = (time + f).truncatingRemainder(dividingBy: 4096)
+        // The clocks that run as long as the app does are wound back between two places, where nobody sees it: after days a Float
+        // is too coarse to hold a frame's worth of time, and they would stand still.
+        if let p = journey.travelP, cut.hidden(p) { world.dress() }
+        if world.time > 4000, let p = journey.travelP, cut.hidden(p) { world.windBack(4000); world.desk.windBack(4000) }
         world.travelling = journey.travelP != nil
+        world.gravity = stops[journey.index].gravity
+        world.perches = stops[journey.index].perches
         world.step(dt: f)
-        journey.daylight = world.day
+        shared.stir.step(dt: f)
+        shared.settle.step(dt: f, place: journey.index)
         captionClock += f
         stops[journey.index].step(dt: f)
         if journey.travelP != nil { stops[journey.next].step(dt: f) }
         if let a = ambience {
             let p = Float(journey.travelP ?? 0)
             a.update(current: currentName, next: journey.travelP != nil ? nextName : nil,
-                     mix: journey.travelP == nil ? 0 : smooth(0.35, 0.85, p), world: world)
+                     mix: journey.travelP == nil ? 0 : smooth(0.35, 0.85, p), world: world, wet: pondWet)
         }
     }
 
@@ -624,50 +963,24 @@ final class Engine {
         return t
     }
 
+    /// testing: times each pass (see PassTimer)
+    var timer: PassTimer?
+
     private func ensureTargets(_ T: RenderTargets, _ tw: Int, _ th: Int) {
-        if tw == T.w && th == T.h && !T.sceneTex.isEmpty { return }
+        if tw == T.w && th == T.h && T.scene != nil { return }
         T.w = tw; T.h = th
-        T.sceneTex = (0..<2).map { _ in gpu.tex(tw, th, GPU.hdr, [.renderTarget, .shaderRead], .private) }
+        T.scene = gpu.tex(tw, th, GPU.hdr, [.renderTarget, .shaderRead], .private)
+        T.other = nil; T.ldr = nil
         T.msaaColor = gpu.tex(tw, th, GPU.hdr, .renderTarget, .memoryless, samples: GPU.samples)
         T.msaaDepth = gpu.tex(tw, th, GPU.depthFmt, .renderTarget, .memoryless, samples: GPU.samples)
-        T.b1 = gpu.tex(tw / 4, th / 4, GPU.hdr, [.renderTarget, .shaderRead], .private)
-        T.b1t = gpu.tex(tw / 4, th / 4, GPU.hdr, [.renderTarget, .shaderRead], .private)
-        T.b2 = gpu.tex(tw / 12, th / 12, GPU.hdr, [.renderTarget, .shaderRead], .private)
-        T.b2t = gpu.tex(tw / 12, th / 12, GPU.hdr, [.renderTarget, .shaderRead], .private)
+        let use: MTLTextureUsage = glowPSO == nil ? [.renderTarget, .shaderRead] : [.shaderWrite, .shaderRead]
+        T.b1 = gpu.tex(tw / 4, th / 4, GPU.hdr, use, .private)
+        T.b1t = gpu.tex(tw / 4, th / 4, GPU.hdr, use, .private)
+        T.b2 = gpu.tex(tw / 12, th / 12, GPU.hdr, use, .private)
+        T.b2t = gpu.tex(tw / 12, th / 12, GPU.hdr, use, .private)
     }
 
-    /// Temporal anti-aliasing: this frame (drawn with a sub-pixel offset) is blended into the running history,
-    /// so detail finer than a pixel (far grass, leaves, thin edges) settles instead of crawling as it sways.
-    /// Returns the texture to show in place of the scene.
-    private func temporalPass(_ cmd: MTLCommandBuffer, _ T: RenderTargets, jitter: V2, rate: Double) -> MTLTexture {
-        if T.taa.first.map({ $0.width != T.w || $0.height != T.h }) ?? true {
-            // keep the old history: it is sampled by position, so a resolution step doesn't restart it
-            T.taa = (0..<2).map { _ in gpu.tex(T.w, T.h, GPU.hdr, [.renderTarget, .shaderRead], .private) }
-        }
-        let fresh = T.history == nil || T.taaPlace != journey.index || T.taaJumps != clockJumps
-        let out = T.history === T.taa[0] ? T.taa[1] : T.taa[0]
-        // the share of each new frame: about 10% at 60 fps (the last ~10 frames, a sixth of a second), the same
-        // time span at other rates
-        let a = fresh ? 1 : Float(1 - pow(0.9, 60 / max(rate, 15)))
-        // jitter in scene pixels, x right and y down (clip space is y up)
-        let px = V2(jitter.x * Float(T.w) * 0.5, -jitter.y * Float(T.h) * 0.5)
-        fullscreen(cmd, out, taaPSO, [T.sceneTex[0], fresh ? T.sceneTex[0] : T.history],
-                   PostU(a: V4(px.x, px.y, a, taaFilter), b: V4(taaClip, taaMotion[0], taaMotion[1], taaMotion[2])))
-        T.history = out
-        T.taaPlace = journey.index
-        T.taaJumps = clockJumps
-        return out
-    }
-
-    /// Halton (2, 3): sub-pixel offsets that cover the pixel evenly over any run of frames.
-    private static func halton(_ i: Int, _ b: Int) -> Float {
-        var f: Float = 1, r: Float = 0, n = i
-        while n > 0 { f /= Float(b); r += f * Float(n % b); n /= b }
-        return r
-    }
-
-    private func scenePass(_ cmd: MTLCommandBuffer, _ T: RenderTargets, _ stop: Stop, _ phase: Phase, into tex: MTLTexture,
-                           jitter: V2 = V2(0, 0)) {
+    private func scenePass(_ cmd: MTLCommandBuffer, _ T: RenderTargets, _ stop: Stop, _ phase: Phase, into tex: MTLTexture) {
         let rp = MTLRenderPassDescriptor()
         rp.colorAttachments[0].texture = T.msaaColor
         rp.colorAttachments[0].resolveTexture = tex
@@ -679,109 +992,294 @@ final class Engine {
         rp.depthAttachment.clearDepth = 1
         rp.depthAttachment.storeAction = .dontCare
         CamView.yawLimit = stop.viewYawLimit
-        stop.prepass(cmd, size: V2(Float(T.w), Float(T.h)), phase: phase)   // unjittered: the clouds keep their own history
+        CamView.pivot = stop.pivot
+        let size = V2(Float(T.w), Float(T.h))
+        // On some trips there is a cloud between the two places. The one we leave goes under in it; once it has, only the cloud is drawn.
+        var cloud: TripCloud?, gone: Float = 0
+        if case .idle = phase {} else if let p = journey.travelP, !journey.fading, T !== dresser, let c = tripCloud,
+                                         c.set(from: journey.index, to: journey.next, p: Float(p), world: world), !knobs.skip.contains("trip") {
+            cloud = c
+            if stop === stops[journey.index] { gone = smooth(0.405, 0.465, Float(p)) }
+        }
+        if gone >= 1, T.lastCam[ObjectIdentifier(stop)] == nil { gone = 0.999 }
+        CamView.main = nil
+        if gone < 1 { stop.prepass(cmd, size: size, phase: phase) }
+        if let c = cloud {
+            if let cam = CamView.main ?? T.lastCam[ObjectIdentifier(stop)] {
+                c.prepass(cmd, cam: cam, span: stop.depthSpan, open: stop !== stops[Place.pond], gone: gone, size: size, T)
+            } else { cloud = nil }
+        }
+        timer?.time(rp, "scene")
         guard let e = cmd.makeRenderCommandEncoder(descriptor: rp) else { return }
-        CamView.jitter = jitter
-        stop.encode(e, size: V2(Float(T.w), Float(T.h)), phase: phase)
-        CamView.jitter = V2(0, 0)
+        shared.stir.bind(e)
+        if gone < 1 {
+            stop.encode(e, size: size, phase: phase)
+            if stop === stops[journey.index], T !== dresser { shared.settle.draw(e, size: size, phase: phase) }
+        }
+        cloud?.over(e, size: size)
+        if journey.travelP != nil { if let c = CamView.main { T.lastCam[ObjectIdentifier(stop)] = c } } else if !T.lastCam.isEmpty { T.cloud = []; T.lastCam = [:] }
+        if let r = resolvePSO {
+            e.setRenderPipelineState(r)
+            e.dispatchThreadsPerTile(MTLSize(width: e.tileWidth, height: e.tileHeight, depth: 1))
+        }
         e.endEncoding()
     }
+    /// how the trip under way is cut (Trips.swift)
+    private var cut: TripCut { let way = stops[journey.index].leaves; return TripCut(way, cloud: TripCloud.on(journey.index, way)) }
+    private lazy var tripCloud = TripCloud(gpu: gpu, noise: shared.cloudNoise)
+    // ---- dressing a place before it is seen ----
+    /// A place paints its textures when it is drawn for the first time, which can take a tenth of a second: a jerk in the middle of
+    /// a trip. So it is drawn once, very small and out of sight, soon after the trip has begun, on a queue of its own: the
+    /// pictures on screen don't wait for it. (Once more shortly before it comes into view, for what wasn't ready the first time.)
+    private var dressing: (place: Int, times: Int, cmd: MTLCommandBuffer)?
+    private let dresser = RenderTargets()
+    @inline(never) private func dress() {
+        guard let p = journey.travelP, !frozen else { dressing = nil; return }
+        let i = journey.next, times = dressing?.place == i ? dressing!.times : 0
+        guard (times == 0 && p * journey.duration > 0.5) || (times == 1 && p > Double(cut.start) - 0.10 && p < Double(cut.start) - 0.01), !unfinished(i), stops[i].settled,
+              let cmd = gpu.aside.makeCommandBuffer() else { return }
+        ensureTargets(dresser, 480, 270)
+        let t = CACurrentMediaTime()
+        scenePass(cmd, dresser, stops[i], .arriving(0), into: dresser.scene!)
+        let took = CACurrentMediaTime() - t
+        cmd.commit()
+        dressing = (i, times + 1, cmd)
+        if knobs.has("TIME_BAKE") { cmd.waitUntilCompleted(); print(String(format: "  dressed %@ (%d): %.1f ms of processor, %.1f ms of graphics", stops[i].name, times + 1, took * 1000, (cmd.gpuEndTime - cmd.gpuStartTime) * 1000)) }
+    }
+    private func unfinished(_ i: Int) -> Bool { dressing.map { $0.place == i && $0.cmd.status.rawValue < MTLCommandBufferStatus.completed.rawValue } ?? false }
 
-    private func fullscreen(_ cmd: MTLCommandBuffer, _ target: MTLTexture, _ pso: MTLRenderPipelineState, _ textures: [MTLTexture?], _ u: PostU) {
+    private static func makeResolve(_ gpu: GPU) -> MTLRenderPipelineState? {
+        guard gpu.apple, gpu.device.supportsFamily(.apple4), !knobs.has("PLAIN_RESOLVE"),
+              let f = gpu.lib.makeFunction(name: "resolve_tile") else { return nil }
+        let d = MTLTileRenderPipelineDescriptor()
+        d.tileFunction = f
+        d.colorAttachments[0].pixelFormat = GPU.hdr
+        d.rasterSampleCount = GPU.samples
+        d.threadgroupSizeMatchesTileSize = true
+        do { return try gpu.device.makeRenderPipelineState(tileDescriptor: d, options: [], reflection: nil) }
+        catch { NSLog("Clawper: plain edges (%@)", "\(error)"); return nil }
+    }
+
+    /// `view`: where the whole picture lies, in pixels of the target, when its edges reach past it
+    private func fullscreen(_ cmd: MTLCommandBuffer, _ target: MTLTexture, _ pso: MTLRenderPipelineState, _ textures: [MTLTexture?], _ u: PostU, view: MTLViewport? = nil) {
         let rp = MTLRenderPassDescriptor()
         rp.colorAttachments[0].texture = target
         rp.colorAttachments[0].loadAction = .dontCare
         rp.colorAttachments[0].storeAction = .store
+        timer?.time(rp, pso === compositePSO || pso === compositeSmallPSO || pso === bendPSO || pso === bendSmallPSO ? "finish" : pso === presentPSO || pso === presentOverPSO ? "enlarge" : "glow")
         guard let e = cmd.makeRenderCommandEncoder(descriptor: rp) else { return }
+        if let view { e.setViewport(view) }
         e.setRenderPipelineState(pso)
         for (i, t) in textures.enumerated() { e.setFragmentTexture(t, index: i) }
+        if pso === bendPSO || pso === bendSmallPSO { shared.stir.bindLens(e) }
         var uu = u
         e.setFragmentBytes(&uu, length: MemoryLayout<PostU>.stride, index: 0)
         e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         e.endEncoding()
     }
 
+    /// What is bright in the picture, spread softly: twice, near (b1) and wide (b2).
+    private func glow(_ cmd: MTLCommandBuffer, _ T: RenderTargets, _ scene: MTLTexture, _ other: MTLTexture, mix m: Float) {
+        guard let b1 = T.b1, let b1t = T.b1t, let b2 = T.b2, let b2t = T.b2t else { return }
+        let q = V2(1 / Float(b1.width), 1 / Float(b1.height)), first = PostU(a: V4(1 / Float(T.w), 1 / Float(T.h), m, 1)), second = PostU(a: V4(q.x, q.y, 0, -1)), wide: Float = 1.5
+        guard let p = glowPSO, let c = cmd.makeComputeCommandEncoder() else {
+            let r = V2(wide / Float(b2.width), wide / Float(b2.height))
+            fullscreen(cmd, b1, downPSO, [scene, other], first)
+            fullscreen(cmd, b1t, blurPSO, [b1, b1], PostU(a: V4(q.x, 0, 0, 0))); fullscreen(cmd, b1, blurPSO, [b1t, b1t], PostU(a: V4(0, q.y, 0, 0)))
+            fullscreen(cmd, b2, downPSO, [b1, b1], second)
+            fullscreen(cmd, b2t, blurPSO, [b2, b2], PostU(a: V4(r.x, 0, 0, 0))); fullscreen(cmd, b2, blurPSO, [b2t, b2t], PostU(a: V4(0, r.y, 0, 0)))
+            return
+        }
+        func run(_ to: MTLTexture, _ block: Int) { c.dispatchThreads(MTLSize(width: to.width, height: to.height, depth: 1), threadsPerThreadgroup: MTLSize(width: block, height: block, depth: 1)) }
+        func down(_ a: MTLTexture, _ b: MTLTexture, _ to: MTLTexture, _ u: PostU) {
+            var u = u
+            c.setComputePipelineState(p.down)
+            c.setTexture(a, index: 0); c.setTexture(b, index: 1); c.setTexture(to, index: 2)
+            c.setBytes(&u, length: MemoryLayout<PostU>.stride, index: 0)
+            run(to, 8)
+        }
+        func blur(_ from: MTLTexture, _ to: MTLTexture, _ step: Float) {
+            var w = Engine.soft(step)
+            c.setComputePipelineState(p.blur)
+            c.setTexture(from, index: 0); c.setTexture(to, index: 2)
+            c.setBytes(&w, length: 4 * w.count, index: 0)
+            c.setThreadgroupMemoryLength(42 * 42 * 8, index: 0); c.setThreadgroupMemoryLength(32 * 42 * 8, index: 1)
+            run(to, 32)
+        }
+        down(scene, other, b1t, first); blur(b1t, b1, 1)
+        down(b1, b1, b2t, second); blur(b2t, b2, wide)
+        c.endEncoding()
+    }
+    /// The blur of the drawing pass (blur in 90_post.metal), whose reads fall between two pixels, as the share of each pixel: itself, and those one to five away.
+    private static func soft(_ step: Float) -> [Float] {
+        var w: [Float] = [0.2270, 0, 0, 0, 0, 0]
+        for (at, share) in [(1.3846, 0.3162), (3.2308, 0.0703)] as [(Float, Float)] { let o = at * step, i = Int(o); w[i] += share * (Float(i + 1) - o); w[i + 1] += share * (o - Float(i)) }
+        return w
+    }
+
+    /// How strongly the finished picture is sharpened. Light on purpose: just enough to make up for the enlarging, and never
+    /// past the brightness of the pixels around it, so there are no bright outlines. (1.0 with room to overshoot measured
+    /// "as sharp as drawn 1:1" but looked over-sharpened on a real screen, most of all in the Meadow's grass.)
+    static let sharpen: Float = knobs.float("SHARPEN") ?? 0.3
+    static let overshoot: Float = knobs.float("OVERSHOOT") ?? 0
+
     /// Draws one frame for one screen. `screens` is that screen's offset from the main screen
-    /// (in screen widths/heights); `primary` screens also show captions.
+    /// (in screen widths/heights); `primary` screens also show captions. `scale` is the size the scene is drawn at,
+    /// as a share of the target: the screen's real pixels over the desktop's, times its dynamic resolution. `shape`: width over
+    /// height of the picture when it is not the target's own (another screen's picture: what doesn't fit is cut off evenly).
     func render(_ cmd: MTLCommandBuffer, target: MTLTexture, targets: RenderTargets? = nil,
-                screens: V2 = V2(0, 0), primary: Bool = true, scale: Double = 1, rate: Double = 60) {
-        let T = targets ?? mainTargets
+                screens: V2 = V2(0, 0), primary: Bool = true, scale: Double = 1, shape: Double? = nil) {
+        let T = targets ?? mainTargets, view = shape.map { Engine.covering(target, $0) }
+        let area = view.map { V2(Float($0.width), Float($0.height)) } ?? V2(Float(target.width), Float(target.height))
+        guard let f = compose(cmd, T, area: area, screens: screens, primary: primary, scale: scale) else { return }
+        if f.scale > 0.97 {
+            // drawn at the screen's own pixels: nothing to make up for
+            fullscreen(cmd, target, f.bend > 0 ? bendPSO : compositePSO, [T.scene, f.other, T.b1, T.b2, captionTex ?? shared.blank],
+                       PostU(a: V4(f.mix, exposure, time, bloom), b: V4(f.fade, primary ? captionAlpha : 0, 0, grain), c: captionRect(area),
+                             d: V4(0, 0, 0, f.bend)), view: view)
+        } else {
+            // finish the picture at the scene's size, then enlarge it
+            finish(cmd, T, f)
+            show(cmd, target, T, caption: primary, view: view, area: area)
+        }
+    }
+    /// The picture that several screens show (SamePicture), finished but not on any of them yet. `area`: its full size in pixels.
+    func picture(_ cmd: MTLCommandBuffer, _ T: RenderTargets, area: V2, scale: Double) {
+        shared.settle.part = .onPane
+        defer { shared.settle.part = .all }
+        guard let f = compose(cmd, T, area: area, screens: V2(0, 0), primary: true, scale: scale) else { return }
+        finish(cmd, T, f)
+        same.fade = f.fade
+    }
+    /// Puts it on one of them.
+    /// `main`: on the main screen, with the guests on its windows and the place's name. `scale`: the real pixels over the target's.
+    func show(_ cmd: MTLCommandBuffer, _ target: MTLTexture, _ T: RenderTargets, shape: Double, main: Bool, scale: Double) {
+        let v = Engine.covering(target, shape)
+        show(cmd, target, T, caption: main, view: v, area: V2(Float(v.width), Float(v.height)), guests: main ? guestLayer(cmd, target, scale) : nil)
+    }
+    private func show(_ cmd: MTLCommandBuffer, _ target: MTLTexture, _ T: RenderTargets, caption: Bool, view: MTLViewport?, area: V2, guests: MTLTexture? = nil) {
+        guard let ldr = T.ldr else { return }
+        fullscreen(cmd, target, guests == nil ? presentPSO : presentOverPSO, [ldr, captionTex ?? shared.blank, guests],
+                   PostU(a: V4(0, exposure, time, bloom), b: V4(guests == nil ? 1 : same.fade, caption ? captionAlpha : 0, 0, grain), c: captionRect(area)), view: view)
+    }
+    /// The guests on the main screen's windows, on a clear layer (colour already multiplied by its share); nil when nobody is there.
+    private func guestLayer(_ cmd: MTLCommandBuffer, _ target: MTLTexture, _ scale: Double) -> MTLTexture? {
+        let s = shared.settle
+        guard s.someOnWindows else { return nil }
+        var phase = Phase.idle
+        if let p = journey.travelP.map({ Float($0) }) {
+            if journey.fading { guard p < 0.5 else { return nil }; phase = TripCut.fadingOut(p) } else { guard cut.mix(p) < 1 else { return nil }; phase = cut.leaving(p) }
+        }
+        let w = Int((Double(target.width) * min(1, scale)).rounded()), h = Int((Double(target.height) * min(1, scale)).rounded()), L = same.layer
+        if L.w != w || L.h != h || L.scene == nil {
+            L.w = w; L.h = h
+            L.scene = gpu.tex(w, h, GPU.hdr, [.renderTarget, .shaderRead], .private)
+            L.msaaColor = gpu.tex(w, h, GPU.hdr, .renderTarget, .memoryless, samples: GPU.samples)
+            L.msaaDepth = gpu.tex(w, h, GPU.depthFmt, .renderTarget, .memoryless, samples: GPU.samples)
+        }
+        let rp = MTLRenderPassDescriptor()
+        rp.colorAttachments[0].texture = L.msaaColor
+        rp.colorAttachments[0].resolveTexture = L.scene
+        rp.colorAttachments[0].loadAction = .clear
+        rp.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
+        rp.colorAttachments[0].storeAction = .multisampleResolve
+        rp.depthAttachment.texture = L.msaaDepth
+        rp.depthAttachment.loadAction = .clear
+        rp.depthAttachment.clearDepth = 1
+        rp.depthAttachment.storeAction = .dontCare
+        timer?.time(rp, "guests")
+        guard let e = cmd.makeRenderCommandEncoder(descriptor: rp) else { return nil }
+        shared.stir.bind(e)
+        s.part = .onWindows
+        s.draw(e, size: V2(Float(w), Float(h)), phase: phase)
+        s.part = .all
+        e.endEncoding()
+        return L.scene
+    }
+    private func finish(_ cmd: MTLCommandBuffer, _ T: RenderTargets, _ f: Composed) {
+        if T.ldr == nil { T.ldr = gpu.tex(T.w, T.h, .rgb10a2Unorm, [.renderTarget, .shaderRead], .private) }
+        guard let ldr = T.ldr else { return }
+        fullscreen(cmd, ldr, f.bend > 0 ? bendSmallPSO : compositeSmallPSO, [T.scene, f.other, T.b1, T.b2, shared.blank],
+                   PostU(a: V4(f.mix, exposure, time, bloom), b: V4(f.fade, 0, 0, 0), c: captionRect(V2(1, 1)),
+                         d: V4(f.scale > 0.97 ? 0 : Engine.sharpen, Engine.overshoot, 1, f.bend)))
+    }
+    /// Where a picture of this shape lies on a target that it covers completely: two of its edges may reach past it.
+    static func covering(_ t: MTLTexture, _ shape: Double) -> MTLViewport {
+        let w = Double(t.width), h = Double(t.height), pw = max(w, (h * shape).rounded()), ph = max(h, (w / shape).rounded())
+        // (less from the top: there are the balloon, the roof and the hanging things, below only more ground)
+        return MTLViewport(originX: (w - pw) / 2, originY: ((h - ph) * 0.3).rounded(), width: pw, height: ph, znear: 0, zfar: 1)
+    }
+    /// caption rectangle in UV: bottom left, ~4.2% of the screen height tall
+    private func captionRect(_ area: V2) -> V4 {
+        let h: Float = 0.042
+        return V4(0.045, 0.93 - h, h * captionAspect * area.y / area.x, h)
+    }
+    private struct Composed { var mix: Float, fade: Float, bend: Float, scale: Double, other: MTLTexture }
+
+    /// Draws the place (or both ends of a trip) and its glow, at `scale` of the area.
+    private func compose(_ cmd: MTLCommandBuffer, _ T: RenderTargets, area: V2, screens: V2, primary: Bool, scale: Double) -> Composed? {
         CamView.screensX = screens.x
         CamView.screensY = screens.y
-        defer { CamView.screensX = 0; CamView.screensY = 0 }
+        CamView.lean = world.desk.lean
+        CamView.primary = primary
+        defer { CamView.screensX = 0; CamView.screensY = 0; CamView.lean = V2(0, 0); CamView.primary = true }
+        let bendHere = stops[journey.index].waterBend, bendNext = journey.travelP == nil ? bendHere : stops[journey.next].waterBend
+        shared.stir.bends = bendHere > 0 || bendNext > 0
+        shared.stir.encode(cmd)
+        shared.stir.prepare(screen: screens, time: time)
         var m: Float = 0
         var fade: Float = 1
         let P = journey.travelP.map { Float($0) }
         let fadingTrip = journey.fading
-        if let p = P, !fadingTrip { m = smooth(0.5, 0.82, p) }
-        // While two places render at once, big targets (High quality at 4K) drop to ~78% resolution
-        // so the crossfade keeps 60 fps; post-processing samples by UV, so this is invisible in motion.
-        let big = target.width * target.height > 3_000_000
-        let both = m > 0 && m < 1 && big
-        var s = both ? 0.72 : 1.0
+        let cut = cut
+        if let p = P, !fadingTrip { m = cut.mix(p) }
+        // While two places render at once, big scenes drop to about three quarters of their size so the crossfade
+        // keeps its frame rate; everything is moving then, so it doesn't show.
+        var s = min(1, scale)
+        let big = Double(area.x * area.y) * s * s > 3_000_000
+        if m > 0 && m < 1 && big && !cut.cloud { s *= 0.72 }
         if big {
-            s = min(s, stops[journey.index].bigScreenScale)
-            if P != nil { s = min(s, stops[journey.next].bigScreenScale) }
+            var k = stops[journey.index].bigScreenScale
+            if P != nil { k = min(k, stops[journey.next].bigScreenScale) }
+            s *= k
         }
-        s = min(s, scale)               // the screen's dynamic resolution (JourneyView.governResolution)
-        ensureTargets(T, Int((Double(target.width) * s).rounded()), Int((Double(target.height) * s).rounded()))
+        ensureTargets(T, Int((Double(area.x) * s).rounded()), Int((Double(area.y) * s).rounded()))
+        dress()
+        // (by now it has long been dressed, unless someone jumped there in the middle of a trip)
+        if (P ?? 1) >= (fadingTrip ? 0.5 : cut.from), unfinished(journey.travelP == nil ? journey.index : journey.next) { dressing?.cmd.waitUntilCompleted() }
+        guard let scene = T.scene else { return nil }
+        if m > 0 { if T.other == nil { T.other = gpu.tex(T.w, T.h, GPU.hdr, [.renderTarget, .shaderRead], .private) } } else { T.other = nil }
+        let other = T.other ?? scene
         if let p = P {
             if fadingTrip {
                 // a jump picked from the menu: fade out, then fade in at the new place
                 if p < 0.5 {
-                    scenePass(cmd, T, stops[journey.index], .idle, into: T.sceneTex[0])
+                    scenePass(cmd, T, stops[journey.index], TripCut.fadingOut(p), into: scene)
                     fade = 1 - smooth(0.05, 0.45, p)
                 } else {
-                    scenePass(cmd, T, stops[journey.next], .idle, into: T.sceneTex[0])
+                    scenePass(cmd, T, stops[journey.next], TripCut.fadingIn(p), into: scene)
                     fade = smooth(0.55, 0.95, p)
                 }
             } else {
-                if m < 1 { scenePass(cmd, T, stops[journey.index], .leaving(clamp01(p / 0.82)), into: T.sceneTex[0]) }
-                if m > 0 { scenePass(cmd, T, stops[journey.next], .arriving(clamp01((p - 0.5) / 0.5)), into: T.sceneTex[1]) }
+                if m < 1 { scenePass(cmd, T, stops[journey.index], cut.leaving(p), into: scene) }
+                if m > 0 { scenePass(cmd, T, stops[journey.next], cut.arriving(p), into: other) }
             }
         }
-        var scene = T.sceneTex[0]
-        var sharpen: Float = s < 0.97 ? Float(min(0.5, (1 - s) * 1.4)) : 0
-        if P == nil {
-            if temporalAA && stops[journey.index].temporalAA {
-                T.taaFrame += 1
-                let i = T.taaFrame % 8 + 1
-                let j = V2(Self.halton(i, 2) - 0.5, Self.halton(i, 3) - 0.5) * taaJitter
-                let jitter = V2(j.x * 2 / Float(T.w), j.y * 2 / Float(T.h))
-                scenePass(cmd, T, stops[journey.index], .idle, into: T.sceneTex[0], jitter: jitter)
-                scene = temporalPass(cmd, T, jitter: jitter, rate: rate)
-                sharpen = max(sharpen, taaSharp)
-            } else {
-                scenePass(cmd, T, stops[journey.index], .idle, into: T.sceneTex[0])
-                T.history = nil; T.taa = []
-            }
-        } else {
-            T.history = nil; T.taa = []     // a trip: the history would be of the wrong picture (and it's 2 × 66 MB at 4K)
-        }
-        guard let b1 = T.b1, let b1t = T.b1t, let b2 = T.b2, let b2t = T.b2t else { return }
-        let fw = Float(T.w), fh = Float(T.h)
-        fullscreen(cmd, b1, downPSO, [scene, T.sceneTex[1]], PostU(a: V4(1 / fw, 1 / fh, m, 1.0)))
-        let q = V2(Float(b1.width), Float(b1.height))
-        fullscreen(cmd, b1t, blurPSO, [b1], PostU(a: V4(1 / q.x, 0, 0, 0)))
-        fullscreen(cmd, b1, blurPSO, [b1t], PostU(a: V4(0, 1 / q.y, 0, 0)))
-        fullscreen(cmd, b2, downPSO, [b1, b1], PostU(a: V4(1 / q.x, 1 / q.y, 0, -1)))
-        let r = V2(Float(b2.width), Float(b2.height))
-        fullscreen(cmd, b2t, blurPSO, [b2], PostU(a: V4(1.5 / r.x, 0, 0, 0)))
-        fullscreen(cmd, b2, blurPSO, [b2t], PostU(a: V4(0, 1.5 / r.y, 0, 0)))
-        // caption rectangle in UV: bottom left, ~4.2% of the screen height tall
-        let ca = primary ? captionAlpha : 0
-        let chH: Float = 0.042
-        let chW = chH * captionAspect * Float(target.height) / Float(target.width)
-        let rect = V4(0.045, 0.93 - chH, chW, chH)
-        fullscreen(cmd, target, compositePSO, [scene, T.sceneTex[1], b1, b2, captionTex ?? T.sceneTex[0]],
-                   PostU(a: V4(m, exposure, time, bloom), b: V4(fade, ca, sharpen, grain), c: rect))
+        if P == nil { scenePass(cmd, T, stops[journey.index], .idle, into: scene) }
+        // where the water is stirred the view bends (only in places under water, and only while something moves)
+        glow(cmd, T, scene, other, mix: m)
+        let bend = shared.stir.lens == nil ? 0 : mixf(bendHere, bendNext, fadingTrip ? ((P ?? 0) < 0.5 ? 0 : 1) : m)
+        return Composed(mix: m, fade: fade, bend: bend, scale: s, other: other)
     }
 }
 
 // ------------------------------------------------------------------ the view on each screen
 final class JourneyView: MTKView, MTKViewDelegate {
     let engine: Engine
-    var renderScale: Double
+    /// the scene's size as a share of the drawable: never more pixels than the screen really has. A 4K monitor set to
+    /// "looks like 3008 x 1692" has a 6016-pixel-wide desktop that macOS then shrinks to its 3840 real pixels: drawing
+    /// the scene at 6016 would cost two and a half times as much for detail nobody can see.
+    private(set) var sceneShare = 1.0
     /// this screen's offset from the main screen, in screen widths/heights (extended view)
     var screens = V2(0, 0)
     var primary = true
@@ -794,41 +1292,69 @@ final class JourneyView: MTKView, MTKViewDelegate {
     /// the state the app asked for (applyPause); a redraw in progress ends in it
     var shouldPause = false
     var refreshing: Bool { refreshFrames > 0 }
-    /// recent GPU time per frame (a running average), so the frame-rate policy knows what this screen can hold
-    var gpuAverage: Double { gpuLock.lock(); defer { gpuLock.unlock() }; return gpuEMA }
-    private let gpuLock = NSLock()
-    private var gpuEMA = 0.0
-    /// Dynamic resolution: the share of this screen's resolution the scene is drawn at. When the GPU can't
-    /// finish a frame in time (a heavy Meadow at 4K), it draws a little smaller rather than miss refreshes,
-    /// which shows as a stall and a jump; when there's room again it creeps back up. Consoles do the same.
-    private(set) var dynScale = 1.0
-    private var scaleCheck = 0
-    private func governResolution() {
-        scaleCheck += 1
+    /// This screen shows the same view as the others. `shape`: width over height of the main screen, whose picture it is.
+    var twin = false, shape = 1.0
+    /// Is its picture one that is drawn once for all of them?
+    private(set) var sharing = false
+    /// GPU time per frame over the last half second, other apps' work included.
+    var gpuAverage: Double { sharing ? engine.same.drawing.average : meter.average }
+    private let meter = GPUMeter(), shown = ShownMeter()
+
+    private var size = PictureSize()
+    /// One of several screens: it starts smaller and grows while there is room, instead of starting at full size and stumbling.
+    func amongOthers() { size = twin ? PictureSize(start: 0.65, patience: 90, full: 0.5, room: 0.6, low: 0.6) : PictureSize(start: 0.75, patience: 60, full: 0.5, room: 0.65) }
+    /// even its smallest size above 60 fps doesn't hold the rate
+    var stuck: Bool { sharing ? engine.same.size.stuck : size.stuck }
+    /// until when this screen runs at half its rate, because something else on the Mac needs the GPU
+    var restUntil: Double { sharing ? engine.same.size.restUntil : size.restUntil }
+    var dynScale: Double { sharing ? engine.same.size.scale : size.scale }
+    /// how often this screen refreshes a second, and how long one frame stays up on it
+    var top = 60
+    private var frameTime: Double { ScreenPace.interval(preferredFramesPerSecond, top: top) }
+    /// What each screen asks of the one GPU they share: the share of its time, and the full-size frames a second that buys.
+    private static var loads: [ObjectIdentifier: (load: Double, frames: Double, at: Double, scale: Double, fps: Int, rests: Bool, asked: Double)] = [:]
+    /// The share of its time the GPU spends on all screens together, and its time for one frame at full size.
+    var gpuLoad: Double { sharing ? engine.same.load : ownLoad }
+    var gpuCost: Double { sharing ? engine.same.cost : ownCost }
+    private var ownLoad = 0.0, ownCost = 0.0
+    /// what is on screen: the place, or the trip
+    private var placeKey: Int { let j = engine.journey; return j.travelP == nil ? j.index : 1000 + j.index * 32 + j.next }
+    private func governResolution(now: Double) {
         let fps = max(preferredFramesPerSecond, 1)
-        let budget = 1.0 / Double(fps)
-        // above 60, keep the picture near full size: if that can't hold the rate, the app falls back to 60
-        let floor = fps > 60 ? 0.8 : 0.5
-        let g = gpuAverage
-        guard g > 0, scaleCheck >= 30 else { return }
-        if (g > budget * 0.88 && dynScale > floor) || dynScale < floor {
-            // the cost follows the pixel count: aim for about three quarters of the frame, in 5% steps
-            let k = (budget * 0.75 / g).squareRoot()
-            let was = dynScale
-            dynScale = max(floor, ((dynScale * min(k, 0.95)) * 20).rounded(.down) / 20)
-            scaleCheck = 0
-            if JourneyView.logging, dynScale != was { FileHandle.standardError.write(String(format: "res %.0f%% -> %.0f%% (GPU %.1f ms, %d fps, view %x) at %.1f\n", was * 100, dynScale * 100, g * 1000, fps, UInt(bitPattern: ObjectIdentifier(self).hashValue) & 0xffff, CACurrentMediaTime()).data(using: .utf8)!) }
-        } else if dynScale < 1 && scaleCheck >= fps * 10 {
-            // ten seconds with room to spare before going back up a step
-            let up = min(1, dynScale + 0.05)
-            if g * (up / dynScale) * (up / dynScale) < budget * 0.75 {
-                if JourneyView.logging { FileHandle.standardError.write(String(format: "res %.0f%% -> %.0f%% (GPU %.1f ms) at %.1f\n", dynScale * 100, up * 100, g * 1000, CACurrentMediaTime()).data(using: .utf8)!) }
-                dynScale = up
-            }
-            scaleCheck = 0
+        if size.show(placeKey + (fps > 60 ? 100_000 : fps < 45 ? 200_000 : 0)) { meter.forget(skip: 20); shown.forget(skip: 20) }
+        let g = gpuAverage, was = size.scale
+        guard g > 0 else { return }
+        let me = ObjectIdentifier(self)
+        JourneyView.loads[me] = (g * Double(fps), Double(fps) * was * was, now, was, fps, size.restUntil > now, size.asked)
+        let all = JourneyView.loads.values.filter { now - $0.at < 1 }
+        var others = PictureSize.Others()
+        for (k, o) in JourneyView.loads where k != me && now - o.at < 1 {
+            others.least = min(others.least, o.scale)
+            if o.scale > PictureSize.floor(o.fps) { others.sharpest = max(others.sharpest, o.scale) }
+            if o.rests { others.resting = true }
+            if now - o.asked < 1 { others.asking = true }
         }
+        ownLoad = all.reduce(0) { $0 + $1.load }
+        ownCost = ownLoad / all.reduce(0) { $0 + $1.frames }
+        let late = shown.late ?? meter.late
+        if let s = knobs.double("HOLD_SIZE") { size.hold(s); return }
+        guard size.frame(now: now, fps: fps, late: late, load: gpuLoad, cost: gpuCost, others: others) else { return }
+        if JourneyView.logging {
+            FileHandle.standardError.write(String(format: "res %.0f%% -> %.0f%% (GPU %.0f%% busy, %.1f ms a full frame, %d of 30 late, %d fps, view %x) at %.1f\n", was * 100, size.scale * 100,
+                gpuLoad * 100, gpuCost * 1000, late, fps, UInt(bitPattern: ObjectIdentifier(self).hashValue) & 0xffff, now).data(using: .utf8)!)
+        }
+        meter.forget(skip: 8); shown.forget(skip: 8)
     }
-    private let targets = RenderTargets()
+    private var targets = RenderTargets()
+    private var coveredFor = 0, sharedFor = 0
+    /// Called once a second. After a while behind windows the space the pictures are made in is given back (about 100 MB a screen);
+    /// what is on the screen stays there, and the first new frame makes the space again.
+    func rest() {
+        coveredFor = isPaused ? coveredFor + 1 : 0
+        // (and while the picture is one for all screens, this one needs no space of its own)
+        sharedFor = sharing && !isPaused ? sharedFor + 1 : 0
+        if coveredFor == 20 || sharedFor == 10 { targets = RenderTargets() }
+    }
     static let logging = ProcessInfo.processInfo.environment["MEADOW_LOG"] != nil
     private var statFrames = 0, statGPU = 0.0, statClock = CACurrentMediaTime()
     private var statLast = 0.0, statLate = 0, statWorst = 0.0
@@ -837,7 +1363,6 @@ final class JourneyView: MTKView, MTKViewDelegate {
 
     init(frame: CGRect, engine: Engine, fps: Int) {
         self.engine = engine
-        renderScale = engine.quality.renderScale
         super.init(frame: frame, device: engine.gpu.device)
         colorPixelFormat = .bgra8Unorm_srgb
         depthStencilPixelFormat = .invalid
@@ -851,8 +1376,22 @@ final class JourneyView: MTKView, MTKViewDelegate {
     required init(coder: NSCoder) { fatalError() }
 
     func updateDrawableSize() {
-        let scale = (window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2) * renderScale
+        let q = engine.quality
+        let scale = (window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2) * q.drawScale
         drawableSize = CGSize(width: (bounds.width * scale).rounded(), height: (bounds.height * scale).rounded())
+        let real = JourneyView.realPixels(window?.screen ?? NSScreen.main)
+        sceneShare = min(1, max(0.2, q.sceneScale * real / q.drawScale))
+    }
+    /// The screen's real pixels across over the desktop's: 1 on most screens, less when macOS runs it scaled.
+    static func realPixels(_ screen: NSScreen?) -> Double {
+        guard let screen, let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID,
+              let modes = CGDisplayCopyAllDisplayModes(id, [kCGDisplayShowDuplicateLowResolutionModes: true] as CFDictionary) as? [CGDisplayMode]
+        else { return 1 }
+        let native = modes.filter { $0.ioFlags & UInt32(kDisplayModeNativeFlag) != 0 }.map { max($0.pixelWidth, $0.pixelHeight) }.max() ?? 0
+        let drawn = Double(max(screen.frame.width, screen.frame.height) * screen.backingScaleFactor)
+        guard native > 0, drawn > 0 else { return 1 }
+        let k = Double(native) / drawn
+        return k > 0.97 ? 1 : max(0.5, k)
     }
     override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); updateDrawableSize() }
     override func setFrameSize(_ newSize: NSSize) { super.setFrameSize(newSize); updateDrawableSize() }
@@ -865,39 +1404,75 @@ final class JourneyView: MTKView, MTKViewDelegate {
         isPaused = false
     }
     func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
+    /// After a hiccup a screen's finished frames can stand in line: from then on every draw waits for one of them to be shown before it
+    /// gets a buffer, and all other screens wait with it. Leaving out one draw empties the line again; the one in hand fills the gap.
+    private var inLine = 0, lineCleared = 0.0
+    /// when each screen last drew
+    private static var moving: [ObjectIdentifier: Double] = [:]
     func draw(in view: MTKView) {
-        let now = CACurrentMediaTime()
+        let now = CACurrentMediaTime(), me = ObjectIdentifier(self)
+        JourneyView.moving[me] = now
+        if inLine >= 2, now - lineCleared > 0.2, refreshFrames == 0, !holdStill, JourneyView.moving.contains(where: { $0.key != me && now - $0.value < 0.2 }) {
+            inLine = 0; lineCleared = now; return
+        }
+        coveredFor = 0
         let refreshing = refreshFrames > 0
+        var reuse = false
         if refreshing {
             refreshFrames -= 1
             if refreshFrames == 0 { isPaused = shouldPause }   // whatever was asked for meanwhile
             engine.resume()          // time stands still: don't let the shared clock jump on the next tick
         } else {
-            engine.tick(by: ObjectIdentifier(self), now: now, interval: 1.0 / Double(max(preferredFramesPerSecond, 1)))
-            governResolution()
+            sharing = false
+            if twin, !holdStill {
+                let k = Double(drawableSize.height) * shape / Double(max(drawableSize.width, 1))          // (the part that is cut off counts too)
+                engine.same.here(me, now: now, wide: Double(drawableSize.width) * max(1, k) * sceneShare, fps: preferredFramesPerSecond, every: frameTime, meter: shown)
+                sharing = !engine.apart && !knobs.has("NO_SHARE")
+            }
+            // the picture on its way to the other screens is new to this one too: nothing to draw
+            reuse = sharing && engine.same.isNew(to: me, now: now)
+            if sharing, !reuse {
+                engine.tick(by: ObjectIdentifier(engine.same), now: now, interval: engine.same.every)
+                engine.same.govern(now: now, key: placeKey, trip: engine.journey.travelP)
+            } else if !sharing {
+                engine.tick(by: me, now: now, interval: frameTime)
+                governResolution(now: now)
+            }
         }
         let tStep = CACurrentMediaTime()
         guard let drawable = currentDrawable, let cmd = engine.gpu.queue.makeCommandBuffer() else { return }
         let tDrawable = CACurrentMediaTime()
-        engine.render(cmd, target: drawable.texture, targets: targets, screens: screens, primary: primary, scale: dynScale,
-                      rate: Double(max(preferredFramesPerSecond, 1)))
+        inLine = tDrawable - tStep > min(0.003, frameTime * 0.3) ? inLine + 1 : 0
+        if sharing, !refreshing {
+            let same = engine.same
+            if !reuse {
+                engine.picture(cmd, same.targets, area: V2(Float(same.wide), Float(same.wide / shape)), scale: same.size.scale)
+                same.drew(sim: engine.simTime, now: now)
+            }
+            engine.show(cmd, drawable.texture, same.targets, shape: shape, main: primary, scale: sceneShare)
+            same.took(me)
+        } else {
+            // (a still that stays up is worth its full size)
+            engine.render(cmd, target: drawable.texture, targets: targets, screens: screens, primary: primary, scale: sceneShare * (holdStill ? 1 : dynScale),
+                          shape: twin && !primary ? shape : nil)
+        }
         if JourneyView.logging {
             let tEnd = CACurrentMediaTime()
+            if tDrawable - tStep > 0.003 {
+                FileHandle.standardError.write(String(format: "held up: %.1f ms for a drawable, %dx%d at %.3f\n", (tDrawable - tStep) * 1000, Int(drawableSize.width), Int(drawableSize.height), now).data(using: .utf8)!)
+            }
             if (tStep - now) + (tEnd - tDrawable) > 0.008 || (statLast > 0 && now - statLast > 0.03) {
                 FileHandle.standardError.write(String(format: "slow frame: since last draw %.1f ms, step %.1f, drawable wait %.1f, encode %.1f\n",
                     (now - statLast) * 1000, (tStep - now) * 1000, (tDrawable - tStep) * 1000, (tEnd - tDrawable) * 1000).data(using: .utf8)!)
             }
         }
-        cmd.addCompletedHandler { [weak self] c in
-            let g = c.gpuEndTime - c.gpuStartTime
-            guard g > 0, g < 0.5, let self else { return }
-            self.gpuLock.lock()
-            self.gpuEMA = self.gpuEMA == 0 ? g : self.gpuEMA * 0.93 + g * 0.07
-            self.gpuLock.unlock()
-        }
+        let every = sharing ? engine.same.every : frameTime, meter = !sharing ? self.meter : reuse ? engine.same.showing : engine.same.drawing
+        cmd.addCompletedHandler { c in meter.note(c, begun: now, every: every) }
+        let shown = shown, up = frameTime
+        drawable.addPresentedHandler { d in shown.note(d.presentedTime, every: up) }
         if JourneyView.logging {
             // pacing: frames that came more than half an interval late
-            let want = 1.0 / Double(max(preferredFramesPerSecond, 1))
+            let want = frameTime
             if statLast > 0, !refreshing {
                 let gap = now - statLast
                 if gap > want * 1.5 { statLate += 1 }
@@ -910,9 +1485,9 @@ final class JourneyView: MTKView, MTKViewDelegate {
             }
             if now - statClock > 5 {
                 let n = max(statFrames, 1)
-                let msg = String(format: "frames %d in 5s, avg GPU %.2f ms, late %d (shown late %d, worst shown gap %.1f ms), %d fps, drawable %dx%d, res %.0f%%, at %@\n",
+                let msg = String(format: "frames %d in 5s, avg GPU %.2f ms, late %d (shown late %d, worst shown gap %.1f ms), %d fps, drawable %dx%d, scene %.0f%% of it, at %@\n",
                                  statFrames, statGPU / Double(n) * 1000, statLate, shownLate, shownWorst * 1000, preferredFramesPerSecond,
-                                 Int(drawableSize.width), Int(drawableSize.height), dynScale * 100, engine.currentName)
+                                 Int(drawableSize.width), Int(drawableSize.height), (sharing ? engine.same.wide / Double(drawableSize.width) : sceneShare) * dynScale * 100, engine.currentName + (sharing ? String(format: " (one picture for all, done after %.2f)", engine.same.drawing.span) : ""))
                 statLate = 0; statWorst = 0; shownLate = 0; shownWorst = 0
                 FileHandle.standardError.write(msg.data(using: .utf8)!)
                 let h = shownHist.sorted { $0.key < $1.key }.map { "\($0.key)ms x\($0.value)" }.joined(separator: " ")
@@ -925,8 +1500,8 @@ final class JourneyView: MTKView, MTKViewDelegate {
         }
         if JourneyView.logging {
             // what actually reached the screen: gaps between presented frames
-            let want = 1.0 / Double(max(preferredFramesPerSecond, 1))
-            let sim = engine.simTime
+            let want = frameTime
+            let sim = sharing ? engine.same.sim : engine.simTime
             drawable.addPresentedHandler { [weak self] d in
                 let at = d.presentedTime
                 guard at > 0 else { return }
@@ -948,8 +1523,7 @@ final class JourneyView: MTKView, MTKViewDelegate {
         // Even pacing: each frame stays on screen for at least one frame interval. Presenting as soon as the
         // GPU finishes lets a frame land a refresh early or late (17 or 50 ms instead of 33 at 30 fps on a
         // 60 Hz screen), and that uneven rhythm is what makes steady motion look choppy.
-        let minShow = 1.0 / Double(max(preferredFramesPerSecond, 1)) * 0.9
-        cmd.present(drawable, afterMinimumDuration: minShow)
+        cmd.present(drawable, afterMinimumDuration: frameTime * 0.9)
         cmd.commit()
         if holdStill {
             stillFrames += 1
@@ -972,7 +1546,6 @@ func renderSnapshot(stop: Int, travel: Double?, seconds: Float, width: Int, heig
     engine.frozen = true
     engine.journey.deterministic = true
     engine.world.quietMoments = true
-    engine.journey.daylight = engine.world.day
     engine.journey.force(index: stop, travel: travel, to: to)
     if caption { engine.showCaption(stop) }
     var acc: Float = 0
@@ -980,23 +1553,28 @@ func renderSnapshot(stop: Int, travel: Double?, seconds: Float, width: Int, heig
     let target = engine.gpu.tex(width, height, .bgra8Unorm_srgb, [.renderTarget, .shaderRead], .shared)
     var times: [Double] = []
     // JOURNEY_SNAP_FRAMES: render more frames before the picture is taken (to see settled, interleaved effects)
-    let frames = max(4, Int(ProcessInfo.processInfo.environment["JOURNEY_SNAP_FRAMES"] ?? "") ?? 10)
+    let frames = max(4, Int(knobs["SNAP_FRAMES"] ?? "") ?? 10)
     // JOURNEY_SNAP_FLICKER=x,y,w,h (fractions of the picture): measure how much that area flickers over the last
     // 30 frames (film grain off): the change between frames, and the part of it that isn't steady motion
     // (each frame against the average of its neighbours: crawling detail scores high, smooth sway low)
-    let fl = ProcessInfo.processInfo.environment["JOURNEY_SNAP_FLICKER"]?.split(separator: ",").compactMap { Double($0) }
+    let fl = knobs["SNAP_FLICKER"]?.split(separator: ",").compactMap { Double($0) }
     var lumas: [[Float]] = []
     var d1 = 0.0, d2 = 0.0, nd1 = 0, nd2 = 0
     if fl != nil { engine.grain = 0 }
+    if knobs["PASSES"] != nil { engine.timer = PassTimer(engine.gpu.device) }
+    if let g = knobs["GRAIN"].flatMap(Float.init) { engine.grain = g }   // 0: no film grain
+    var script = knobs["DESK"].map(DeskScript.init)      // JOURNEY_DESK: a pretend desktop (see Shots.swift)
     for i in 0..<frames {
         let cmd = engine.gpu.queue.makeCommandBuffer()!
         // JOURNEY_RES2: switch to this resolution halfway (timing a resolution step), printing each frame's times
-        let res2 = ProcessInfo.processInfo.environment["JOURNEY_RES2"].flatMap(Double.init)
-        let res = res2 != nil && i >= frames / 2 ? res2! : ProcessInfo.processInfo.environment["JOURNEY_RES"].flatMap(Double.init) ?? 1
+        let res2 = knobs["RES2"].flatMap(Double.init)
+        let res = res2 != nil && i >= frames / 2 ? res2! : knobs["RES"].flatMap(Double.init) ?? 1
         let t0 = CACurrentMediaTime()
+        engine.timer?.start()
         engine.render(cmd, target: target, screens: screens, scale: res)
         let t1 = CACurrentMediaTime()
         cmd.commit(); cmd.waitUntilCompleted()
+        if i >= 6 { engine.timer?.collect() }
         if res2 != nil && abs(i - frames / 2) <= 3 {
             print(String(format: "frame %d res %.2f: encode %.1f ms, GPU %.1f ms, wall %.1f ms", i, res, (t1 - t0) * 1000,
                          (cmd.gpuEndTime - cmd.gpuStartTime) * 1000, (CACurrentMediaTime() - t0) * 1000))
@@ -1023,11 +1601,17 @@ func renderSnapshot(stop: Int, travel: Double?, seconds: Float, width: Int, heig
             }
         }
         if i >= 3 { times.append(cmd.gpuEndTime - cmd.gpuStartTime) }
-        if i >= 3 && frames > 10 && i < frames - 10 { times.removeLast() }   // time only the last frames
-        if i < frames - 1 && ProcessInfo.processInfo.environment["JOURNEY_SNAP_STILL"] == nil { engine.step(1.0 / 60) }
+        if i >= 3 && frames > 10 && i < frames - max(10, min(40, frames - 10)) { times.removeLast() }   // time only the last frames
+        if i < frames - 1 && knobs["SNAP_STILL"] == nil {
+            script?.apply(engine.world, t: Float(i) / 60, dt: 1.0 / 60, aspect: Float(width) / Float(height))
+            engine.step(1.0 / 60)
+        }
     }
-    print(String(format: "%@ %dx%d %@: GPU avg %.2f ms, max %.2f ms", engine.currentName, width, height, quality.rawValue,
-                 times.reduce(0, +) / Double(times.count) * 1000, (times.max() ?? 0) * 1000))
+    if let t = engine.timer { print(t.report()) }
+    // "best" is the quickest eighth: what the scene itself needs when other apps share the GPU
+    let quick = times.sorted()[times.count / 8]
+    print(String(format: "%@ %dx%d %@: GPU avg %.2f ms, max %.2f ms, best %.2f ms", engine.currentName, width, height, quality.rawValue,
+                 times.reduce(0, +) / Double(times.count) * 1000, (times.max() ?? 0) * 1000, quick * 1000))
     if nd2 > 0 { print(String(format: "flicker: change %.3f, unsteady %.3f (of 255)", d1 / Double(nd1), d2 / Double(nd2))) }
     var bytes = [UInt8](repeating: 0, count: width * height * 4)
     target.getBytes(&bytes, bytesPerRow: width * 4, from: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0)

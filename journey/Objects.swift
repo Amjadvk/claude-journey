@@ -3,7 +3,9 @@ import Metal
 import simd
 
 struct MVert { var pos: V4; var nrm: V4 }
-struct MascotU { var model = matrix_identity_float4x4; var legPitch = V4(); var legSwing = V4(); var eye = V4(1, 0, 0, 0); var extra = V4(1, 0, 0, 0) }
+/// eye: open, look x, look y, smile; extra: brightness, caustics, left and right arm raised (see mascot_vs)
+struct MascotU { var model = matrix_identity_float4x4; var legPitch = V4(); var legSwing = V4(); var eye = V4(1, 0, 0, 0); var extra = V4(1, 0, 0, 0)
+    var ground = (V4(), V4(), V4(), V4()); var legLong = V4(repeating: 1); var soil = V4(); var soilAt = V4() }
 struct RockU { var model = matrix_identity_float4x4; var contact = V4(); var params = V4(0, 0, 1, 0) }
 struct PtI { var pos: V4; var col: V4 }
 /// Falling weather (see shaders/15_fall.metal): kind 0 snow, 1 petal, 2 leaf, 3 rain.
@@ -19,11 +21,30 @@ struct Pose {
     var open: Float = 1
     var look = V2()
     var fade: Float = 1
-    /// lying down (the koi pond): a greeting turns the eyes, not the whole body
+    /// lying down: a greeting turns the eyes, not the whole body
     var lying = false
     /// strength of the caustic net on the body when lying under water
     var caustic: Float = 0
-    var model: M4 { translation(pos) * rotY(yaw) * rotX(pitch) * rotZ(roll) * scaling(V3(repeating: scale)) }
+    /// left and right arm raised, 0 at rest … 1 straight up
+    var arms = V2()
+    /// 0…1: eyes closed in a smile
+    var smile: Float = 0
+    /// squashed (below 0) or stretched (above 0) along its height, keeping its volume
+    var stretch: Float = 0
+    /// per leg: stretched, or pressed together by its weight (1: as made)
+    var legLong = V4(repeating: 1)
+    /// under each foot: the ground's height (carried on to x = z = 0) and its slope along x and z; w 0: no ground, 1: there, 2: the foot stands on it
+    var ground = [V4](repeating: V4(), count: 4)
+    /// the moss or sand it stands in: its colour, and per leg how high it comes up round the foot (m)
+    var soil = V4(), soilAt = V4()
+    /// has its mood already (see `lively`)
+    var ready = false
+    /// set while it is away from its seat, in front of the scene (Perch)
+    var placed: M4?
+    var model: M4 {
+        let k = 1 + max(-0.45, min(0.6, stretch)), w = 1 / k.squareRoot()
+        return (placed ?? translation(pos) * rotY(yaw) * rotX(pitch) * rotZ(roll) * scaling(V3(repeating: scale))) * scaling(V3(w, k, w))
+    }
 }
 
 /// Things the mascot gets up to during a visit, a few minutes at a time.
@@ -34,19 +55,22 @@ struct ActivityPlan {
     var seed: UInt64 = 0
     var options: [Activity] = []
     /// the activity at place-clock t and how fully it is under way (0…1)
-    func at(_ t: Float) -> (Activity, Float) {
-        if let f = ProcessInfo.processInfo.environment["JOURNEY_ACTIVITY"].flatMap(Int.init).flatMap(Activity.init(rawValue:)) { return (f, 1) }
-        guard !options.isEmpty, seed != 0 else { return (.none, 0) }
+    func at(_ t: Float) -> (Activity, Float) { let (a, k, _) = now(t); return (a, k) }
+    /// whether it sits down to take in the view: a while after it came, whenever nothing else is going on
+    func sits(_ t: Float) -> Bool { let (a, _, rest) = now(t); return a == .none && rest }
+    private func now(_ t: Float) -> (Activity, Float, Bool) {
+        if let f = knobs.activity { return (f, 1, true) }
+        guard !options.isEmpty, seed != 0 else { return (.none, 0, false) }
         let s0 = Int32(truncatingIfNeeded: Int64(bitPattern: seed))
         // segments of 2½–4½ minutes; about half of them the mascot just takes in the view
         let segLen: Float = 150 + 120 * hash2i(s0, 17)
         let k = (t / segLen).rounded(.down)
         let ki = Int32(truncatingIfNeeded: Int(k))
         let r = hash2i(ki &+ s0, 31)
-        if r < 0.45 { return (.none, 0) }
-        let a = options[min(options.count - 1, Int(hash2i(ki &+ s0, 37) * Float(options.count)))]
         let ph = t - k * segLen
-        return (a, smooth(0, 5, ph) * (1 - smooth(segLen - 5, segLen, ph)))
+        if r < 0.45 { return (.none, 0, ph > 9 && ph < segLen - 3) }
+        let a = options[min(options.count - 1, Int(hash2i(ki &+ s0, 37) * Float(options.count)))]
+        return (a, smooth(0, 5, ph) * (1 - smooth(segLen - 5, segLen, ph)), false)
     }
 }
 
@@ -71,24 +95,42 @@ final class SharedObjects {
     let gpu: GPU
     /// time of day, presence and moments, shared by every place
     let world: World
-    /// grown 3D trees (made on first use)
-    lazy var trees: TreeRenderer? = {
-        guard TreeRenderer.enabled else { return nil }
-        do { return try TreeRenderer(gpu: gpu) } catch { NSLog("Clawper: no grown trees: %@", "\(error)"); return nil }
-    }()
+    /// the lights the mascot was last drawn with: what sits on your windows is lit the same (Settle)
+    private(set) var lastRig = LightRig(), lastView = matrix_identity_float4x4
+    /// the paper hat of New Year's Eve (made when it is first needed)
+    lazy var hat = try? PartyHat(gpu: gpu)
+    /// what comes to rest on your windows
+    private(set) lazy var settle = Settle(gpu: gpu, world: world, shared: self)
+    /// the air the pointer and the windows push around: bound for every scene pass (see shaders/07_stir.metal)
+    let stir: Stir
+    /// grown 3D trees (made on first use, perhaps by a place that is being built ahead of a trip)
+    var trees: TreeRenderer? {
+        treesLock.lock(); defer { treesLock.unlock() }
+        if !treesMade {
+            treesMade = true
+            if TreeRenderer.enabled { do { grown = try TreeRenderer(gpu: gpu) } catch { NSLog("Clawper: no grown trees: %@", "\(error)") } }
+        }
+        return grown
+    }
+    private let treesLock = NSLock()
+    private var treesMade = false, grown: TreeRenderer?
     /// the volumetric clouds' 3D noise (one copy for every place, baked as the engine starts)
     let cloudNoise: CloudNoise?
+    /// the real stars, planets and Milky Way, for every place that shows a night sky
+    let sky: NightSky
     /// a 1x1 stand-in for an optional texture a shader checks the size of (e.g. no volumetric clouds)
     lazy var blank: MTLTexture = gpu.tex(1, 1, .rgba16Float, [.shaderRead], .private)
 
     init(gpu: GPU, world: World) throws {
         self.gpu = gpu
         self.world = world
+        stir = try Stir(gpu: gpu, desk: world.desk)
         cloudNoise = VClouds.enabled ? try? CloudNoise(gpu: gpu) : nil
+        sky = try NightSky(gpu: gpu, world: world)
         mascotPSO = try gpu.pso("mascot_vs", "mascot_fs")
         rockPSO = try gpu.pso("rock_vs", "rock_fs")
         ptPSO = try gpu.pso("pt_vs", "pt_fs", blend: .additive)
-        fallPSO = try gpu.pso("fall_vs", "fall_fs", alphaToCoverage: true)
+        fallPSO = try gpu.pso("fall_vs", "fall_fs", blend: .over)
         var v: [MVert] = [], idx: [UInt32] = []
         SharedObjects.roundedBox(&v, &idx, half: V3(0.5, 0.33, 0.3), r: 0.1, n: 26, part: 0, offset: V3(0, 0.33, 0))
         for i in 0..<4 {
@@ -133,7 +175,7 @@ final class SharedObjects {
     func personality(_ p: Pose, cam: Cam) -> Pose {
         var q = p
         let quiet = world.travelling || p.fade < 0.99
-        let d: Float = quiet ? 0 : world.doze
+        let d: Float = quiet ? 0 : world.doze * (1 - world.celebrating)
         var g: Float = quiet ? 0 : world.greet
         if g > 0 {
             let c = cam.viewProj * V4(p.pos, 1)
@@ -170,7 +212,7 @@ final class SharedObjects {
         let t = world.time
         let h = world.hour
         // late at night (11 pm – 4 am): a slow yawn every minute or two
-        if (h >= 23 || h < 4) && world.doze < 0.5 {
+        if (h >= 23 || h < 4) && world.doze < 0.5 && world.celebrating == 0 {
             let period: Float = 95
             let k = (t / period).rounded(.down)
             let ph = t - k * period - 20 - 40 * hash2i(Int32(k), 61)
@@ -209,7 +251,7 @@ final class SharedObjects {
     /// watch the sky, looking around curiously), blended over its place's own pose.
     func activity(_ p: Pose, plan: ActivityPlan, t: Float) -> Pose {
         var (a, k) = plan.at(t)
-        k *= 1 - world.travelK
+        k *= (1 - world.travelK) * (1 - world.celebrating)
         if a == .none || k < 0.001 || p.fade < 0.99 { return p }
         var q = p
         switch a {
@@ -243,11 +285,24 @@ final class SharedObjects {
         return q
     }
 
+    /// The pose with its mood and its visits to your windows: as it is drawn. A place that wants to know beforehand (to put its feet down, to shade
+    /// the ground) asks for it once a picture and draws that.
+    func lively(_ p: Pose, cam: Cam) -> Pose {
+        var q = world.perch.place(personality(p, cam: cam), cam: cam)
+        q.ready = true
+        return q
+    }
+
     func drawMascot(_ e: MTLRenderCommandEncoder, cam: inout Cam, pose rawPose: Pose, rig: inout LightRig,
-                    pso: MTLRenderPipelineState? = nil) {
-        let pose = personality(rawPose, cam: cam)
+                    pso: MTLRenderPipelineState? = nil, dressed: Bool = true, hatAt: Float = 0.17) {
+        let pose = rawPose.ready ? rawPose : lively(rawPose, cam: cam)
+        lastRig = rig; lastView = cam.viewProj
+        var rig = pose.placed != nil ? world.perch.light(rig) : rig
         var u = MascotU(model: pose.model, legPitch: pose.legPitch, legSwing: pose.legSwing,
-                        eye: V4(pose.open, pose.look.x, pose.look.y, 0), extra: V4(pose.fade, pose.caustic, 0, 0))
+                        eye: V4(pose.open, pose.look.x, pose.look.y, pose.smile), extra: V4(pose.fade, pose.caustic, pose.arms.x, pose.arms.y),
+                        ground: (pose.ground[0], pose.ground[1], pose.ground[2], pose.ground[3]), legLong: pose.legLong, soil: pose.soil, soilAt: pose.soilAt)
+        let hat = dressed && world.partyHat ? self.hat : nil
+        u.soil.w = hat == nil ? 0 : hatAt
         e.setRenderPipelineState(pso ?? mascotPSO)
         e.setDepthStencilState(gpu.depthWrite)
         e.setCullMode(.back)
@@ -259,6 +314,7 @@ final class SharedObjects {
         e.setFragmentBytes(&u, length: MemoryLayout<MascotU>.stride, index: 2)
         e.setFragmentBytes(&rig, length: MemoryLayout<LightRig>.stride, index: 3)
         e.drawIndexedPrimitives(type: .triangle, indexCount: mascotCount, indexType: .uint32, indexBuffer: mascotIB, indexBufferOffset: 0)
+        hat?.draw(e, cam: &cam, on: u, rig: &rig)
         e.setCullMode(.none)
     }
 
