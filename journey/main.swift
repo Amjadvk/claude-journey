@@ -95,6 +95,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         for (name, sel) in [("com.apple.screenIsLocked", #selector(screenLocked)), ("com.apple.screenIsUnlocked", #selector(screenUnlocked))] {
             DistributedNotificationCenter.default().addObserver(self, selector: sel, name: .init(name), object: nil)
         }
+        DistributedNotificationCenter.default().addObserver(self, selector: #selector(tellLockScreen), name: LockTalk.ask, object: nil, suspensionBehavior: .deliverImmediately)
         // how long since the last keyboard/mouse input: Claude dozes off when you're away
         presenceTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             guard let any = CGEventType(rawValue: ~0) else { return }
@@ -138,7 +139,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func applyPace(_ e: Engine) {
         let stay = knobs["STAY"].flatMap(Double.init) ?? pace
-        let travel = knobs["TRAVEL"].flatMap(Double.init) ?? (pace < 120 ? 40 : 75)
+        let travel = knobs["TRAVEL"].flatMap(Double.init) ?? LockTalk.travel(pace: pace)
         if stay != e.journey.stay || travel != e.journey.travel {
             e.journey.stay = stay; e.journey.travel = travel
             if e.journey.scheduled { e.rebuildItinerary() }
@@ -413,6 +414,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// The desktop is out of sight until a moment after the screens are back, or unlocked.
     private var locked = false, darkUntil = 0.0
     @objc private func screenLocked() { locked = true; outOfSight() }
+    /// The lock screen asks how the app is set (LockTalk.swift).
+    @objc private func tellLockScreen() {
+        var t = LockTalk()
+        t.pace = pace; t.climate = climateSetting; t.followClock = followClock
+        if let j = engine?.journey, let until = j.chosenUntil { t.place = j.target ?? j.index; t.until = until }
+        DistributedNotificationCenter.default().postNotificationName(LockTalk.tell, object: t.text, userInfo: nil, deliverImmediately: true)
+    }
     @objc private func screenUnlocked() { locked = false; inSight() }
     private func outOfSight() { darkUntil = .infinity; engine?.world.dark = true }
     private func inSight() {

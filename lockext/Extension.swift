@@ -36,7 +36,7 @@ private func makeXPC<T: Encodable>(_ className: String, key: String, value: T) -
 import QuartzCore
 import ImageIO
 private final class StillContext {
-    /// one for all screens
+    /// until the first picture has been kept (LiveRenderer.keep)
     private static let still: CGImage? = Bundle.main.url(forResource: "still", withExtension: "png")
         .flatMap { CGImageSourceCreateWithURL($0 as CFURL, nil) }
         .flatMap { CGImageSourceCreateImageAtIndex($0, 0, [kCGImageSourceShouldCache: false] as CFDictionary) }
@@ -58,7 +58,7 @@ private final class StillContext {
         layer.position = CGPoint(x: 1920, y: 1080)
         layer.contentsGravity = .resizeAspectFill
         layer.backgroundColor = CGColor(red: 0.02, green: 0.03, blue: 0.05, alpha: 1)
-        if let img = StillContext.still { layer.contents = img } else { log.error("still.png missing from the extension bundle") }
+        if let img = LiveRenderer.lastPicture() ?? StillContext.still { layer.contents = img } else { log.error("still.png missing from the extension bundle") }
         if let liveKey { LiveRenderer.shared.attach(over: layer, key: liveKey) }
         made.setValue(layer, forKey: "layer")
         context = made
@@ -75,9 +75,9 @@ private var stillContexts: [String: StillContext] = [:]
 // Proven offline by re/snaptest.swift: Apple's own decoder recovers the full 3840x2160 surface on the other side.
 import IOSurface
 private func stillSurface() -> IOSurface? {
-    guard let url = Bundle.main.url(forResource: "still", withExtension: "png"),
-          let src = CGImageSourceCreateWithURL(url as CFURL, nil),
-          let img = CGImageSourceCreateImageAtIndex(src, 0, nil) else { log.error("snapshot: still.png unreadable"); return nil }
+    guard let img = LiveRenderer.lastPicture() ?? Bundle.main.url(forResource: "still", withExtension: "png")
+        .flatMap({ CGImageSourceCreateWithURL($0 as CFURL, nil) }).flatMap({ CGImageSourceCreateImageAtIndex($0, 0, nil) })
+    else { log.error("snapshot: no picture"); return nil }
     let w = img.width, h = img.height
     guard let s = IOSurface(properties: [.width: w, .height: h, .bytesPerElement: 4, .pixelFormat: 0x42475241 /* 'BGRA' */])
     else { log.error("snapshot: IOSurface create failed"); return nil }
@@ -103,7 +103,7 @@ private func makeSnapshotXPC(_ s: IOSurface) -> AnyObject? {
 }
 private var cachedSurface: IOSurface?
 private func snapshotObject() -> AnyObject? {
-    if cachedSurface == nil { cachedSurface = stillSurface() }
+    cachedSurface = stillSurface()
     return cachedSurface.flatMap(makeSnapshotXPC)
 }
 

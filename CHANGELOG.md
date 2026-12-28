@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.4.2
+
+- Fixed: the screen saver and the lock screen always showed the same picture, the Meadow in the evening. The screen saver now moves again, and keeps up with the day's route while you are away.
+- The lock screen follows your settings: the same place as your desktop, with your journey pace, seasons and lighting.
+- In the moment before the lock screen starts moving, you see the last place that was shown there instead of a fixed picture.
+- Two screens on the lock screen need about half the graphics work.
+
 ## 3.4.1
 
 - Away from your Mac at midnight? The first time you are back between 1 and 7 January, Clawper puts on its paper hat, travels to Aurora Lake and lets off the New Year's fireworks once more, just for you. It waits until enough of your desktop can be seen. (Only if you missed them at midnight, and not with Seasons Off.)

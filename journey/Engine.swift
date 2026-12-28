@@ -307,6 +307,9 @@ final class Journey {
     private var overrideUntil: Double = -1
     /// somebody has just chosen where to be
     var chosen: Bool { scheduled && wall < overrideUntil }
+    /// until when it stays there
+    var chosenUntil: Double? { chosen ? overrideUntil : nil }
+    func stay(at i: Int, until: Double) { force(index: i, travel: nil); overrideUntil = until }
     /// it stays where it is for now, whatever the day's route says
     var held = false
     /// the next trip is a short one, as on the tour
@@ -797,6 +800,13 @@ final class Engine {
         if !knobs.has("KEEP") { keepOnlyWhatIsNeeded() }
         rebuildItinerary()
         journey.syncToSchedule()
+    }
+
+    /// After standing still for a while with nobody looking: straight to where the day's route is by now.
+    func catchUp() {
+        step(0.001)                                   // (the clock and the sky)
+        journey.wall = world.wallClock
+        if !journey.chosen, let due = journey.scheduledPlace(at: journey.wall), due.place != journey.index || journey.travelP != nil { journey.syncToSchedule() }
     }
 
     func rebuildItinerary() {
