@@ -64,7 +64,7 @@ final class LiveRenderer {
         return min(shown, idle) > stillAfter
     }
     private var stillIdle = false
-    private var stillBattery = false
+    private var stillBattery = false, thrifty = false
     /// When the lock screen has been out of sight for this long, everything is let go: the engine and its pictures take several
     /// hundred megabytes, and starting again takes about half a second (the still shows until then).
     static var letGoAfter: Double = 30
@@ -245,7 +245,8 @@ final class LiveRenderer {
         // the battery running low: a still too
         if let b = PowerWatch.state(), b.onBattery {
             stillBattery = b.percent <= PowerWatch.threshold || ProcessInfo.processInfo.isLowPowerModeEnabled
-        } else { stillBattery = false }
+            thrifty = true
+        } else { stillBattery = false; thrifty = false }
         if !stillIdle || now > glimpseAt + LiveRenderer.glimpseFor { glimpseAt = now + LiveRenderer.glimpseEvery }
         let glimpse = stillIdle && now >= glimpseAt
         let visible = seen && !stillBattery && (!stillIdle || glimpse)
@@ -318,7 +319,7 @@ final class LiveRenderer {
         // every screen shows the same picture: it is drawn once and copied
         let shown = surfaces.values.compactMap { s in s.live?.nextDrawable().map { (s, $0) } }
         guard let first = shown.first?.1, let cmd = engine.gpu.queue.makeCommandBuffer() else { return }
-        engine.render(cmd, target: first.texture, targets: targets)
+        engine.render(cmd, target: first.texture, targets: targets, scale: thrifty ? PictureSize.thrifty : 1)
         liveFrames += 1
         let keeps = liveFrames > fps && engine.journey.travelP == nil && (owed || glimpsing && liveFrames == 2 * fps || now - keptAt > 300)
         if shown.count > 1 || keeps, let blit = cmd.makeBlitCommandEncoder() {

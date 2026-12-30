@@ -421,6 +421,17 @@ final class ShotRunner {
         }
         let b = same(0.5, 1e9, 1200, bursts: 12)
         check(b.changes <= 20 && b.stumbled < 15, String(format: "one picture for two screens, another app needs half the GPU for 12 s, again and again: %d changes of rate and %.1f s of late frames in 20 min", b.changes, b.stumbled))
+        // on battery the picture stays smaller, and grows again when the Mac is plugged in
+        var p = PictureSize(), now = 1000.0, sizes = [Double]()
+        for most in [1, PictureSize.thrifty, 1] {
+            PictureSize.most = most
+            for _ in 0..<1800 {
+                now += 1 / 30.0; _ = p.show(1)
+                _ = p.frame(now: now, fps: 30, late: 0, load: 0.3 * p.scale * p.scale, cost: 0.01)
+            }
+            sizes.append(p.scale)
+        }
+        check(sizes[0] == 1 && sizes[1] == PictureSize.thrifty && sizes[2] == 1, "on battery the picture is \(Int(sizes[1] * 100))% of full size, plugged in \(Int(sizes[2] * 100))%")
         print(failed == 0 ? "all rules hold" : "\(failed) WRONG"); return failed == 0 ? 0 : 1
     }
 

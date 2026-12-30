@@ -238,9 +238,3 @@ inline float3 atmos_horizon(float3 d, constant AtmosS& A, texture2d<float> SV) {
   float3 h = normalize(float3(d.x, 0.035, d.z));
   return atmos_sky(h, A, SV);
 }
-inline float3 atmos_haze(float3 col, float3 d, float dist, constant AtmosS& A, texture2d<float> SV) {
-  float km = dist * 0.001 * A.k.z;
-  float3 ext = ATM_RAY_S + ATM_MIE_E * A.tint.w;
-  float3 T = exp(-ext * km);
-  return col * T + atmos_horizon(d, A, SV) * (1.0 - T);
-}

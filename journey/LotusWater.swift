@@ -41,7 +41,6 @@ final class LotusRing {
 
 final class LotusWater {
     static let origin = V2(-5.7, -10.5), across: Float = 12, bank: Float = -9.3
-    static let bedFrom = V2(-3.4, -5.2), bedSize = V2(6.8, 4.8)
     private static let h: Float = 1.0 / 60
     private let gpu: GPU
     private let wavePSO, slopePSO, ripplePSO, ringPSO, probePSO: MTLComputePipelineState

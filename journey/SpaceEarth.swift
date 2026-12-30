@@ -34,7 +34,11 @@ private enum EarthMath {
     static func plane(_ p: V2) -> V2 { let m = map(ball(p)); return V2(m.x, m.y) / (1 + m.z) }
 }
 
-final class EarthView {
+final class EarthView: Stop {
+    let name = "Deep Space"
+    let arrives = Channel.up
+    let leaves = Channel.down
+    let gravity: Float = 0.25
     private let gpu: GPU
     private unowned let shared: SharedObjects
     private let quality: Quality
@@ -610,7 +614,7 @@ final class EarthView {
         }
     }
 
-    func prepass(_ cmd: MTLCommandBuffer, phase: Phase) {
+    func prepass(_ cmd: MTLCommandBuffer, size: V2, phase: Phase) {
         guard let m = maps, let T = tools else { return }
         settle(phase)
         followSun(cmd, m, T)
@@ -696,7 +700,6 @@ final class EarthView {
         var su = StarU(turn: now.turn, bright: mixf(0.20, 1.4, smooth(edge + 0.02, edge - 0.10, now.sun.y)), haze: 0, twinkle: 0)
         // for the stars the Earth is a ball of 60, as in the shader that hides them behind it
         su.ball = V4(0, -60 * (1 + now.high), 0, 60)
-        su.more.z = 1
         e.setFragmentBytes(&cam, length: MemoryLayout<Cam>.stride, index: 1)
         e.setFragmentBytes(&u, length: MemoryLayout<EarthU>.stride, index: 2)
         e.setFragmentBytes(&su, length: MemoryLayout<StarU>.stride, index: 3)

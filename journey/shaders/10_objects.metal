@@ -158,58 +158,6 @@ fragment float4 mascot_fs(MOut in [[stage_in]], constant Cam& C [[buffer(1)]],
   return float4(col, 1.0);
 }
 
-// ------------------------------------------------------------------ rocks (boulder in the meadow, asteroids in space)
-struct RVert { float4 pos; float4 nrm; };
-struct RockU {
-  float4x4 model;
-  float4 contact;   // xyz mascot seat point, w radius (0 = none)
-  float4 params;    // x moss, y lichen, z albedo scale, w seed
-};
-struct ROut { float4 pos [[position]]; float3 wpos; float3 wn; float3 lpos; float3 ln; };
-
-vertex ROut rock_vs(const device RVert* V [[buffer(0)]], uint vid [[vertex_id]],
-                    constant Cam& C [[buffer(1)]], constant RockU& U [[buffer(2)]]) {
-  RVert v = V[vid];
-  ROut o;
-  float4 w = U.model * float4(v.pos.xyz, 1.0);
-  o.wpos = w.xyz;
-  o.pos = C.viewProj * w;
-  o.wn = (U.model * float4(v.nrm.xyz, 0.0)).xyz;
-  o.lpos = v.pos.xyz;
-  o.ln = v.nrm.xyz;
-  return o;
-}
-
-fragment float4 rock_fs(ROut in [[stage_in]], constant Cam& C [[buffer(1)]],
-                        constant RockU& U [[buffer(2)]], constant Rig& R [[buffer(3)]]) {
-  float3 Ng = normalize(in.wn);
-  float3 V = normalize(C.camPos.xyz - in.wpos);
-  float3 lp = in.lpos + U.params.w;
-  float3 g = float3(fbm3(lp * 7.0, 3), fbm3(lp * 7.0 + 13.1, 3), fbm3(lp * 7.0 + 27.7, 3)) - 0.5;
-  float3 g2 = float3(vnoise3(lp * 40.0), vnoise3(lp * 40.0 + 3.3), vnoise3(lp * 40.0 + 8.8)) - 0.5;
-  float3 N = normalize(Ng + (U.model * float4(g * 0.9 + g2 * 0.35, 0.0)).xyz * 0.6);
-
-  float tone = fbm3(lp * 3.0, 4);
-  float3 albedo = mix(float3(0.05, 0.045, 0.04), float3(0.12, 0.105, 0.09), tone) * U.params.z;
-  albedo *= 0.85 + 0.3 * vnoise3(lp * 30.0);
-  float lich = sstep(0.6, 0.68, fbm3(lp * 9.0 + 3.0, 3)) * U.params.y;
-  albedo = mix(albedo, float3(0.16, 0.16, 0.12), lich * 0.6);
-  float mossK = sstep(0.35, 0.85, in.ln.y) * sstep(0.42, 0.62, fbm3(lp * 5.0 + 9.0, 4)) * U.params.x;
-  albedo = mix(albedo, float3(0.035, 0.07, 0.02), mossK);
-
-  float ao = mix(0.3, 1.0, sstep(-0.7, 0.15, in.ln.y * 0.5 + in.lpos.y * 0.6));
-  if (U.contact.w > 0.0) {
-    float d = distance(in.wpos.xz, U.contact.xz) / U.contact.w;
-    float near = sstep(-0.25, 0.0, in.wpos.y - U.contact.y);
-    ao *= mix(1.0, mix(0.25, 1.0, sstep(0.45, 1.25, d)), near);
-  }
-  float3 col = litSurface(albedo, N, Ng, V, R, ao, 0.25);
-  float3 H = normalize(R.keyDir.xyz + V);
-  col += R.keyCol.rgb * pow(saturate(dot(N, H)), 30.0) * 0.06 * ao;
-  col = applyFog(col, in.wpos, C, R);
-  return float4(col, 1.0);
-}
-
 // ------------------------------------------------------------------ point sprites
 struct PtI { float4 pos; float4 col; };   // pos.w world size, col.w kind (0 firefly, 1 sun mote, 2 space dust)
 struct PtOut { float4 pos [[position]]; float size [[point_size]]; float3 col; float soft; };

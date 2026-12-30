@@ -126,21 +126,6 @@ enum PaperPlants {
         }
         pen.paper(PaperPen.taper(rib, max(gap * 0.42, pen.texel * 5), gap * 0.14), 0.3)
     }
-    /// A young fern still rolled up: a spiral with a few buds on its outside.
-    static func fiddlehead(_ pen: PaperPen, height h: Float, coil R: Float, wide: Float) {
-        var p: [V2] = []
-        for i in 0...16 { let s = Float(i) / 16; p.append(V2(0.10 * h * sinf(s * 1.6), h * s)) }
-        let top = p[p.count - 1], c = top + V2(R, 0)
-        for i in 1...64 {
-            let s = Float(i) / 64, a = Float.pi - s * 10.4, rr = R * powf(1 - s, 0.75)
-            p.append(c + V2(-R * 0.12 * s, 0) + paperDir(a) * rr)
-        }
-        for i in stride(from: 4, to: 56, by: 3) {
-            let a = p[i], d = simd_normalize(p[i + 1] - a), n = V2(-d.y, d.x), k = 1 - Float(i) / 90
-            pen.paper(PaperPen.lobe(a, a + n * wide * 1.45 * k + d * wide * 0.5, wide * 0.5 * k), -0.1)
-        }
-        pen.paper(PaperPen.taper(p, wide, wide * 0.35), 0.12)
-    }
 
     // ------------------------------------------------------------------ large leaves
     /// A banana leaf from its stalk at 0,0 towards +x: folded along its midrib, torn along its veins.
@@ -335,23 +320,6 @@ enum PaperPlants {
                 let a = r.range(0.3, 2.8), e = c + paperDir(a) * q * r.range(0.15, 0.68)
                 pen.score(PaperPen.arc(e, q * r.range(0.13, 0.22), a - 1.0, a + 1.0), max(pen.texel * 1.8, q * 0.05), 0.75)
             }
-        }
-    }
-    /// A tall narrow tree in tiers.
-    static func spire(_ pen: PaperPen, _ r: inout Rng, at p: V2, height H: Float, wide W: Float, tone: Float = 0, lift: Float = 0.004) {
-        pen.paper(PaperPen.taper([p + V2(0, -H * 0.10), p + V2(0, H * 0.2)], W * 0.16, W * 0.12), tone - 0.35)
-        let n = 6
-        for i in 0..<n {
-            let f = Float(i) / Float(n), y = p.y + H * (0.06 + 0.78 * f), w = W * 0.5 * (1 - f * 0.80), h = H * 0.30 * (1 - 0.35 * f), k = max(4, Int(7 - f * 3))
-            let c = CGMutablePath()
-            c.move(to: paperPt(V2(p.x, y + h)))
-            c.addQuadCurve(to: paperPt(V2(p.x + w, y)), control: paperPt(V2(p.x + w * 0.35, y + h * 0.35)))
-            for j in 0..<k {      // a ragged hem
-                let x0 = p.x + w - 2 * w * Float(j) / Float(k), x1 = p.x + w - 2 * w * Float(j + 1) / Float(k)
-                c.addQuadCurve(to: paperPt(V2(x1, y + (j == k - 1 ? 0 : h * 0.02))), control: paperPt(V2((x0 + x1) / 2, y - h * r.range(0.14, 0.26))))
-            }
-            c.addQuadCurve(to: paperPt(V2(p.x, y + h)), control: paperPt(V2(p.x - w * 0.35, y + h * 0.35)))
-            pen.lay(c, tone + 0.18 * f + r.range(-0.08, 0.08), lift: lift)
         }
     }
 }

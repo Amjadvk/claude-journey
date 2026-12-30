@@ -206,7 +206,6 @@ fragment float4 settle_fly_wing_fs(SettleFlyWingOut in [[stage_in]], texture2d_a
 
 // ------------------------------------------------------------------ its body: a furry chest, a slim tail, a small head
 struct SettleFlyBodyOut { float4 pos [[position]]; float3 n; float up; float2 q; float4 look [[flat]]; float size [[flat]]; };
-constant int SETTLE_FLY_RINGS = 17;
 //                                       along (half spans), how thick, how far up
 constant float3 SETTLE_FLY_BODY[17] = { float3(-0.500, 0.004, -0.050), float3(-0.470, 0.026, -0.048), float3(-0.400, 0.040, -0.040), float3(-0.300, 0.050, -0.028), float3(-0.200, 0.052, -0.018),
   float3(-0.120, 0.042, -0.008), float3(-0.085, 0.052, 0.000), float3(-0.030, 0.080, 0.004), float3(0.040, 0.088, 0.006), float3(0.110, 0.078, 0.004), float3(0.160, 0.052, 0.000),

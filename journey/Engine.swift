@@ -12,7 +12,6 @@ enum Quality: String {
     /// the size the scene itself is drawn at, as a share of the screen's real pixels (then enlarged, see present_fs)
     var sceneScale: Double { switch self { case .low: 0.5; case .med: 0.75; case .high: 1.0 } }
     var blades: Int { switch self { case .low: 90_000; case .med: 150_000; case .high: 220_000 } }
-    var nebula: Int { self == .low ? 2048 : 4096 }
 }
 
 struct JourneyError: Error, CustomStringConvertible { let description: String }
@@ -454,8 +453,6 @@ final class Journey {
         guard let i = legIndex(at: w) else { return w + stay }
         return w < legs[i].end ? legs[i].end : (i + 1 < legs.count ? legs[i + 1].end : w + stay)
     }
-    /// the current place and when it is next due to move on, for the menu
-    var nextDeparture: Double? { scheduled && overrideUntil < wall ? legIndex(at: wall).map { legs[$0].end } : nil }
 
     private func pickNext() -> Int {
         let r = routes(from: index)
@@ -771,14 +768,11 @@ final class Engine {
     }
 
     // ---- Deep Space can change its look from day to day --------------------------------------------
-    /// Today's Deep Space: the flight over India. The rings (c) rest until they are as good as the other places: a planet with air
-    /// and a soft night side, rings of real ice close by, shadows on them. (The nebula, b, is too soft to keep up.)
-    /// JOURNEY_SPACE=a|b|c pins one, =classic the original scene.
-    static func spaceLook(_ w: World) -> String { knobs["SPACE"] ?? "a" }
+    /// Today's Deep Space: the flight over India (a), or on one day in three a seat in the rings of a giant planet (c).
+    /// JOURNEY_SPACE=a|c pins one.
+    static func spaceLook(_ w: World) -> String { knobs["SPACE"] ?? (w.dayRandom(415) < 0.33 ? "c" : "a") }
     static func makeSpace(gpu: GPU, shared: SharedObjects, quality: Quality, look: String) throws -> Stop {
-        if look == "classic" { return try SpaceStop(gpu: gpu, shared: shared, quality: quality) }
-        let v = look.first.flatMap { "abc".contains($0) ? $0 : nil } ?? "c"
-        return try SpaceAltStop(gpu: gpu, shared: shared, quality: quality, variant: v)
+        look == "c" ? try RingsStop(gpu: gpu, shared: shared, quality: quality) : try EarthView(gpu: gpu, shared: shared, quality: quality)
     }
     private var spaceBuilt = ""
     private var spacePending = false
@@ -1041,7 +1035,7 @@ final class Engine {
         let size = V2(Float(T.w), Float(T.h))
         // On some trips there is a cloud between the two places. The one we leave goes under in it; once it has, only the cloud is drawn.
         var cloud: TripCloud?, gone: Float = 0
-        if case .idle = phase {} else if let p = journey.travelP, !journey.fading, T !== dresser, let c = tripCloud,
+        if case .idle = phase {} else if let p = journey.travelP, !journey.fading, T !== dresser, cut.cloud, let c = tripCloud,
                                          c.set(from: journey.index, to: journey.next, p: Float(p), world: world), !knobs.skip.contains("trip") {
             cloud = c
             if stop === stops[journey.index] { gone = smooth(0.405, 0.465, Float(p)) }
@@ -1070,7 +1064,7 @@ final class Engine {
         e.endEncoding()
     }
     /// how the trip under way is cut (Trips.swift)
-    private var cut: TripCut { let way = stops[journey.index].leaves; return TripCut(way, cloud: TripCloud.on(journey.index, way)) }
+    private var cut: TripCut { let way = stops[journey.index].leaves; return TripCut(way, cloud: TripCloud.on(journey.index, way) && !(stops[journey.index] is RingsStop)) }
     private lazy var tripCloud = TripCloud(gpu: gpu, noise: shared.cloudNoise)
     // ---- dressing a place before it is seen ----
     /// A place paints its textures when it is drawn for the first time, which can take a tenth of a second: a jerk in the middle of

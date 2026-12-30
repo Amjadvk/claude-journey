@@ -105,7 +105,6 @@ func scaling(_ s: V3) -> M4 { M4(diagonal: V4(s, 1)) }
 func rotX(_ a: Float) -> M4 { M4(simd_quatf(angle: a, axis: V3(1, 0, 0))) }
 func rotY(_ a: Float) -> M4 { M4(simd_quatf(angle: a, axis: V3(0, 1, 0))) }
 func rotZ(_ a: Float) -> M4 { M4(simd_quatf(angle: a, axis: V3(0, 0, 1))) }
-func rotAxis(_ a: Float, _ axis: V3) -> M4 { M4(simd_quatf(angle: a, axis: simd_normalize(axis))) }
 
 /// Direction from yaw (around y, 0 = -z) and pitch (up positive).
 func dirFrom(yaw: Float, pitch: Float) -> V3 {

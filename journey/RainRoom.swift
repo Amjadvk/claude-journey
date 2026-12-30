@@ -64,14 +64,7 @@ struct RainRoom {
         let W = RainRoom.wide, H = RainRoom.high, D = RainRoom.deep
         // thick walls, their corners rounded by a hundred coats of lime
         block(V3(-2.4, -0.04, 0), V3(-W, H + 0.6, D), 0.028, step: 0.035, mat: 1)
-        block(V3(W, -0.04, 0), V3(2.4, H + 0.6, D), 0.028, step: 0.05, mat: 1)
-        // and the room goes on to both sides, for whoever has more screens
-        for (x0, x1, side) in [(Float(-2.6), Float(-1.60), Float(-2.3)), (1.60, 3.4, 3.1)] {
-            block(V3(x0, -1.4, 0), V3(x1, 3.2, D + 0.05), 0.03, step: 0.10, mat: 1)
-            block(V3(min(side, side * 1.2), -1.4, 0.2), V3(max(side, side * 1.2), 3.2, 6), 0.03, step: 0.16, mat: 1)
-        }
-        block(V3(-3, -1.5, 5.6), V3(4, 3.2, 5.9), 0.03, step: 0.40, mat: 1)
-        block(V3(-3, -1.5, 0.3), V3(4, -1.3, 5.9), 0.03, step: 0.40, mat: 0, uv: { q, n in V2(q.z * 0.5, q.x * 0.5) })
+        // (the wall to its right and the rest of the room, which only other screens see, are in RainSides.swift)
         block(V3(-W - 0.05, H, 0), V3(W + 0.05, H + 0.6, D), 0.028, step: 0.06, mat: 1)
         block(V3(-2.4, -1.3, 0.1), V3(2.4, -0.05, D), 0.01, step: 0.08, mat: 1)
     }
@@ -237,7 +230,7 @@ struct RainRoom {
     }
 
     // ------------------------------------------------------------------ painting and light, once
-    struct Painted { let vb, ib, light: MTLBuffer; let count: Int; let wool: Range<Int>; let map, teak, plaster, knit: MTLTexture }
+    struct Painted { let vb, ib, light: MTLBuffer; let count: Int; let wool: Range<Int>; let map, teak, plaster, knit: MTLTexture; let bake: RainBake }
     static func paint(_ gpu: GPU, _ room: RainRoom, sun: V3, small: Bool) throws -> Painted {
         let n = room.mesh.v.count, vb = gpu.buf(room.mesh.v), ib = gpu.buf(room.mesh.idx), prims = gpu.buf(room.prims)
         guard let light = gpu.device.makeBuffer(length: n * 8, options: .storageModePrivate), let f = gpu.lib.makeFunction(name: "rain_light_corners"), let g = gpu.lib.makeFunction(name: "rain_light_map") else { throw JourneyError(description: "the rainy room") }
@@ -263,7 +256,7 @@ struct RainRoom {
             c.endEncoding()
         }
         return Painted(vb: vb, ib: ib, light: light, count: room.mesh.idx.count, wool: room.wool, map: map, teak: try RainRoom.picture(gpu, "rain_teak_fs", 2048, 1024), plaster: try RainRoom.picture(gpu, "rain_plaster_fs", 768, 768),
-                       knit: try RainRoom.picture(gpu, "rain_knit_fs", 1024, 1024))
+                       knit: try RainRoom.picture(gpu, "rain_knit_fs", 1024, 1024), bake: bake)
     }
     /// A tile painted by a fragment shader, with its smaller versions.
     static func picture(_ gpu: GPU, _ fs: String, _ w: Int, _ h: Int) throws -> MTLTexture {

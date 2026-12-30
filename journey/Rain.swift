@@ -80,6 +80,7 @@ final class RainStop: Stop {
     private var town: RainTown
     private let pictures: RainTown.Pictures
     private let room: RainRoom.Painted
+    private let sides: RainSides          // the rest of the room, for more screens
     private let roomPSO, downPSO, mascotPSO, panePSO, dropPSO, runPSO, steamPSO, softPSO, halfPSO, discPSO, carPSO, leafPSO, trackPSO: MTLRenderPipelineState
     private let shadePSO, wipePSO, rimPSO: MTLComputePipelineState
     private let film, beads, soft, half, leaf, tracks, shade, wipe, unwiped: MTLTexture
@@ -100,7 +101,7 @@ final class RainStop: Stop {
     private static let sunWay = simd_normalize(V3(0.8660254 * sunAt.x - 0.5, sunAt.y, -0.5 * sunAt.x - 0.8660254))
 
     /// The shapes that take the processor longest: made side by side while the shaders are prepared.
-    private final class Made: @unchecked Sendable { var town: RainTown!, room: RainRoom!, drops: [RainDrop] = [], cars: [RainCars.Shape] = [] }
+    private final class Made: @unchecked Sendable { var town: RainTown!, room: RainRoom!, sides: SidesRoom!, drops: [RainDrop] = [], cars: [RainCars.Shape] = [] }
 
     init(gpu: GPU, shared: SharedObjects, quality: Quality) throws {
         self.gpu = gpu
@@ -108,6 +109,7 @@ final class RainStop: Stop {
         let small = quality == .low, made = Made(), making = DispatchGroup(), side = DispatchQueue.global(qos: .userInitiated)
         side.async(group: making) { made.town = RainTown() }
         side.async(group: making) { made.room = RainRoom() }
+        side.async(group: making) { made.sides = SidesRoom() }
         side.async(group: making) { made.drops = RainStop.scatter(small ? 0.6 : 1) }
         side.async(group: making) { made.cars = RainTraffic.shapes() }
         defer { making.wait() }
@@ -149,6 +151,8 @@ final class RainStop: Stop {
         pictures = try RainTown.paint(gpu, town, small: small)
         town.mesh = RainMesh()          // (painted: only its lamps and its road are needed from now on)
         room = try RainRoom.paint(gpu, made.room, sun: RainStop.sunWay, small: small)
+        sides = try RainSides(gpu: gpu, room: made.sides, bake: room.bake, small: small)
+        made.sides = nil
         film = try RainRoom.picture(gpu, "rain_film_fs", 512, 512)
         beads = try RainRoom.picture(gpu, "rain_beads_fs", 1024, 1024)
         soft = gpu.tex(1024, 512, GPU.hdr, [.renderTarget, .shaderRead], .private)
@@ -188,7 +192,7 @@ final class RainStop: Stop {
     }
 
     // ------------------------------------------------------------------ per frame
-    func step(dt: Float) { clock += Double(dt); gather() }
+    func step(dt: Float) { clock += Double(dt); gather(); sides.step(dt: dt, desk: shared.world.desk) }
 
     /// Water that was pushed aside and runs down: from the edge under the pointer's way, and from under a window that is dragged off.
     private struct Push { var at = V2(), born: Float = -99, own: Float = 0 }        // at: on the main screen, as in Desk
@@ -465,6 +469,7 @@ final class RainStop: Stop {
         e.setVertexBuffer(room.vb, offset: 0, index: 0); e.setVertexBuffer(room.light, offset: 0, index: 3)
         for (i, tex) in [room.map, room.teak, room.plaster, room.knit, shade, soft].enumerated() { e.setFragmentTexture(tex, index: i) }
         e.drawIndexedPrimitives(type: .triangle, indexCount: room.count, indexType: .uint32, indexBuffer: room.ib, indexBufferOffset: 0)
+        sides.draw(e, cam: cam, teak: room.teak, plaster: room.plaster, soft: soft)
 
         // the pane and what stands and runs on it
         e.setRenderPipelineState(panePSO)

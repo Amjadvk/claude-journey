@@ -93,12 +93,6 @@ struct LotusWaveU {
   float4 step;        // x what is left of the speed, y how far the last step lies behind the picture 0…1, z time, w rain
   float4 splash[48];  // xz where, y how wide, w how strongly it pushes the surface up (m/s)
 };
-// the height next door; the big leaf and the steps stand in the way: waves turn back
-inline float lotus_nextDoor(texture2d<float, access::read> was, int2 at, int n, float2 w, float mine, constant LotusWaveU& W) {
-  bool solid = length(w - W.leaf.xz) < W.leaf.y || w.y < LOTUS_BANK;
-  return solid ? mine : was.read(uint2(clamp(at, 0, n - 1))).x;
-}
-inline float lotus_between(texture2d<float, access::read> was, int2 at, int n, float k) { float4 q = was.read(uint2(clamp(at, 0, n - 1))); return mix(q.z, q.x, k); }
 kernel void lotus_wave_cs(texture2d<float, access::read> was [[texture(0)]], texture2d<float, access::write> out [[texture(1)]],
                           constant LotusWaveU& W [[buffer(0)]], uint2 id [[thread_position_in_grid]]) {
   int n = int(W.size.x);

@@ -77,6 +77,10 @@ struct PictureSize {
     /// when this screen last asked the others for room
     private(set) var asked = 0.0
     static func floor(_ fps: Int) -> Double { fps > 60 ? 0.8 : 0.7 }
+    /// No larger than this for now. On battery, or when the Mac runs hot, a picture of `thrifty` of the screen's real pixels is
+    /// enough: next to full size the difference is hard to see, and it has half as many pixels to fill.
+    static var most = 1.0
+    static let thrifty = 0.7
     private(set) var scale: Double
     /// how long to wait before a size that didn't hold is tried again (seconds, longer each time), and how much of its time the
     /// GPU can give us before late frames are our doing; never grow beyond `room` of it (macOS needs the rest to put the screens
@@ -102,7 +106,7 @@ struct PictureSize {
     mutating func show(_ k: Int, from: Double? = nil) -> Bool {
         guard k != key else { return false }
         key = k; frames = 0; strikes = 0; stuck = false; lateSince = 0; slips = (0, 0, 0)
-        scale = fits[k]?.scale ?? (from ?? (start < 1 ? min(scale, start) : min(1, scale + 0.15)))
+        scale = min(PictureSize.most, fits[k]?.scale ?? (from ?? (start < 1 ? min(scale, start) : min(1, scale + 0.15))))
         return true
     }
     /// for tests: always this size
@@ -112,6 +116,7 @@ struct PictureSize {
     mutating func frame(now: Double, fps: Int, late: Int, load: Double, cost: Double, span: Double? = nil, others: Others = Others()) -> Bool {
         frames += 1
         guard frames >= 30 else { return false }
+        if scale > PictureSize.most { scale = PictureSize.most; frames = 0; return true }
         let slow = fps < 45, was = scale
         var f = fits[key] ?? Fit()
         f.scale = scale
@@ -152,11 +157,11 @@ struct PictureSize {
             guard frames >= fps * 2 else { return false }
             // whatever kept the GPU busy is gone; but if it keeps coming back, so do we, only later each time
             if cost < restCost * 0.7, now > restFrom + 6 * pow(2, Double(rests)) { restUntil = now; restCost = 0 }
-            guard scale < 1 else { return false }
+            guard scale < PictureSize.most else { return false }
             frames = 0
             // much cheaper than when it was too large: that was something else, then. Believed later each time it happens.
             if cost < f.cost * 0.7, now > f.at + 5 * pow(2, Double(f.fails)) { f.tooBig = 2; f.until = 0; f.cost = 0 }
-            let up = min(1, scale + (load < 0.4 ? 0.1 : 0.05))
+            let up = min(PictureSize.most, scale + (load < 0.4 ? 0.1 : 0.05))
             guard up <= max(others.least + 0.051, others.resting ? 0.7 : 0) else { fits[key] = f; return false }
             guard span.map({ $0 < 0.80 }) ?? (load * up * up / (scale * scale) < room) else { fits[key] = f; return false }
             // (sooner if frames are finished so early now that it must have been something else)

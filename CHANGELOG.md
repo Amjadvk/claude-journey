@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.5.0
+
+- Deep Space has a second view. On one day in three Clawper sits on a pile of ice in the rings of a giant planet: bands of cloud with slow whirls, the planet's shadow across the rings, long shadows in the evening, and at night only its thin sunlit edge and the stars. Move the pointer through the ice near you and the pieces drift apart, bump into each other and settle again. On all other days it is still the flight over India.
+- When the scene runs across two or more screens, the room around the Rainy Window goes on. On the left hang Clawper's raincoat and umbrella, still dripping, beside a shelf with books, a clay pot, a brass kindi and a trailing plant. On the right are a pressed fern in a frame and a potted one.
+- On battery, or when your Mac runs hot, the High setting now draws a slightly smaller picture. You will hardly see a difference, and the graphics chip often needs less than half the power.
+
 ## 3.4.2
 
 - Fixed: the screen saver and the lock screen always showed the same picture, the Meadow in the evening. The screen saver now moves again, and keeps up with the day's route while you are away.

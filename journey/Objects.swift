@@ -6,7 +6,6 @@ struct MVert { var pos: V4; var nrm: V4 }
 /// eye: open, look x, look y, smile; extra: brightness, caustics, left and right arm raised (see mascot_vs)
 struct MascotU { var model = matrix_identity_float4x4; var legPitch = V4(); var legSwing = V4(); var eye = V4(1, 0, 0, 0); var extra = V4(1, 0, 0, 0)
     var ground = (V4(), V4(), V4(), V4()); var legLong = V4(repeating: 1); var soil = V4(); var soilAt = V4() }
-struct RockU { var model = matrix_identity_float4x4; var contact = V4(); var params = V4(0, 0, 1, 0) }
 struct PtI { var pos: V4; var col: V4 }
 /// Falling weather (see shaders/15_fall.metal): kind 0 snow, 1 petal, 2 leaf, 3 rain.
 struct FallU { var box = V4(); var vel = V4(); var col = V4(); var extra = V4() }
@@ -89,7 +88,7 @@ func eyeOpen(_ t: Float) -> Float {
 }
 
 final class SharedObjects {
-    let mascotPSO, rockPSO, ptPSO, fallPSO: MTLRenderPipelineState
+    let mascotPSO, ptPSO, fallPSO: MTLRenderPipelineState
     let mascotVB, mascotIB: MTLBuffer
     let mascotCount: Int
     let gpu: GPU
@@ -128,7 +127,6 @@ final class SharedObjects {
         cloudNoise = VClouds.enabled ? try? CloudNoise(gpu: gpu) : nil
         sky = try NightSky(gpu: gpu, world: world)
         mascotPSO = try gpu.pso("mascot_vs", "mascot_fs")
-        rockPSO = try gpu.pso("rock_vs", "rock_fs")
         ptPSO = try gpu.pso("pt_vs", "pt_fs", blend: .additive)
         fallPSO = try gpu.pso("fall_vs", "fall_fs", blend: .over)
         var v: [MVert] = [], idx: [UInt32] = []
@@ -315,21 +313,6 @@ final class SharedObjects {
         e.setFragmentBytes(&rig, length: MemoryLayout<LightRig>.stride, index: 3)
         e.drawIndexedPrimitives(type: .triangle, indexCount: mascotCount, indexType: .uint32, indexBuffer: mascotIB, indexBufferOffset: 0)
         hat?.draw(e, cam: &cam, on: u, rig: &rig)
-        e.setCullMode(.none)
-    }
-
-    func drawRock(_ e: MTLRenderCommandEncoder, mesh: RockMesh, cam: inout Cam, u: inout RockU, rig: inout LightRig) {
-        e.setRenderPipelineState(rockPSO)
-        e.setDepthStencilState(gpu.depthWrite)
-        e.setCullMode(.back)
-        e.setFrontFacing(.counterClockwise)
-        e.setVertexBuffer(mesh.vb, offset: 0, index: 0)
-        e.setVertexBytes(&cam, length: MemoryLayout<Cam>.stride, index: 1)
-        e.setVertexBytes(&u, length: MemoryLayout<RockU>.stride, index: 2)
-        e.setFragmentBytes(&cam, length: MemoryLayout<Cam>.stride, index: 1)
-        e.setFragmentBytes(&u, length: MemoryLayout<RockU>.stride, index: 2)
-        e.setFragmentBytes(&rig, length: MemoryLayout<LightRig>.stride, index: 3)
-        e.drawIndexedPrimitives(type: .triangle, indexCount: mesh.count, indexType: .uint32, indexBuffer: mesh.ib, indexBufferOffset: 0)
         e.setCullMode(.none)
     }
 

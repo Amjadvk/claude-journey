@@ -65,32 +65,3 @@ fragment float4 fall_fs(FallOut in [[stage_in]]) {
   if (a < 0.004) discard_fragment();
   return float4(in.col, a);
 }
-
-// A shower of shooting stars (a legendary moment): p = progress through it (~70 s). The streaks start in a
-// band of sky around azimuth azC (atan2(x, z) of the direction) and elevations el0…el0+elS, falling away.
-inline float3 meteorShower(float3 rd, float p, float px, float azC, float azS, float el0, float elS) {
-  float3 acc = float3(0.0);
-  float el = asin(clamp(rd.y, -1.0, 1.0));
-  if (el < 0.0) return acc;
-  float az = atan2(rd.x, rd.z);
-  float da = atan2(sin(az - azC), cos(az - azC));
-  for (int i = 0; i < 30; i++) {
-    float h1 = hash2i(int2(i, 601)), h2 = hash2i(int2(i, 602)), h3 = hash2i(int2(i, 603)), h4 = hash2i(int2(i, 604));
-    float ts = 0.03 + 0.9 * float(i) / 30.0 + 0.03 * h1;
-    float u = (p - ts) / (0.03 + 0.02 * h4);
-    if (u < 0.0 || u > 1.0) continue;
-    float2 a0 = float2((h2 - 0.5) * azS, el0 + elS * h3);
-    float2 dm = normalize(float2((h4 < 0.5 ? -1.0 : 1.0) * (0.45 + 0.5 * h1), -0.6));
-    float len = 0.14 + 0.14 * h1;
-    float2 head = a0 + dm * len * u;
-    float2 tail = a0 + dm * len * max(0.0, u - 0.45);
-    float2 q = float2((da - tail.x) * cos(el), el - tail.y);
-    float2 ab = float2((head.x - tail.x) * cos(el), head.y - tail.y);
-    float k = saturate(dot(q, ab) / max(dot(ab, ab), 1e-6));
-    float d = length(q - ab * k);
-    float w = max(px * 1.2, 0.0012);
-    float env = sstep(0.0, 0.15, u) * (1.0 - sstep(0.7, 1.0, u));
-    acc += float3(0.85, 0.92, 1.0) * exp(-d * d / (w * w)) * (0.25 + 0.75 * k) * env * 2.2 * (0.6 + 0.4 * h3);
-  }
-  return acc;
-}

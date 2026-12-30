@@ -337,7 +337,6 @@ struct MeadowTop {
   half4 core;      // colour in the thick of it, a: spare
   half4 rim;       // colour of the loose hair and thin petals with the light behind them
 };
-constant int MEADOW_PLUMES = 4;
 kernel void meadow_tops_cs(const device MeadowTopI* inst [[buffer(0)]], constant Cam& C [[buffer(1)]], device MeadowTop* out [[buffer(2)]],
                            constant Rig& R [[buffer(3)]], constant MeadowS& S [[buffer(5)]], constant AtmosS& AS [[buffer(10)]],
                            constant Desk& D [[buffer(13)]], const device float4* X [[buffer(6)]], texture2d<float> HZ [[texture(9)]],

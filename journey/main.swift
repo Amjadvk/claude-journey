@@ -350,6 +350,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case .serious: limit(30, "running hot")
         default: break
         }
+        PictureSize.most = cap <= 30 && !why.hasPrefix("idle") ? min(1, PictureSize.thrifty / quality.sceneScale) : 1
         if let e = engine { limit(e.maxFPS, "place") }
         // the place on screen, or both ends of a trip (a trip is heavier: two places drawn at once)
         let here = engine?.journey.index ?? -1
