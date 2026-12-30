@@ -469,6 +469,8 @@ final class ShotRunner {
             if j.waiting { let t = Date(); wait.append(picture()); waited += Date().timeIntervalSince(t); continue }
             // what can go wrong happens as a trip starts, as the next place comes into view and as it ends
             if let p = j.travelP, was != nil { since = p > 0.49 && was! <= 0.49 ? 0 : since + 1 } else { since = 0 }
+            // (the middle of a trip is passed over, but not the time a place needs to get ready behind the scenes: 4 s at the very least)
+            if since == 40, j.travelP ?? 1 < 0.49 { let t = Date(); while !e.stops[j.next].settled, Date().timeIntervalSince(t) < 4 { Thread.sleep(forTimeInterval: 0.02) } }
             if since < 40 || since % 40 == 0 || j.travelP == nil || j.travelP! > 0.995 {
                 let ms = picture()
                 if (j.travelP ?? 1) < 0.49 { start.append(ms) } else { middle.append(ms) }

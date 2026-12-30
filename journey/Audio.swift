@@ -11,7 +11,7 @@ import AVFoundation
 
 // ---------------------------------------------------------------------------------- places / params
 private let audioPlaces = ["The Meadow", "Deep Space", "The Deep", "Koi Pond", "Rainy Window", "Aurora Lake", "The Highlands",
-                           "Glowing Shore", "Paper Valley", "Clockwork"]
+                           "Glowing Shore", "Paper Valley", "Clockwork", "Forgotten Field"]
 
 private func audioPlaceIndex(_ name: String?) -> Int {
     guard let name else { return -1 }
@@ -27,8 +27,8 @@ private func audioPlaceIndex(_ name: String?) -> Int {
     return -1
 }
 
-// parameter slots: 0…9 place gains, then these
-private let pMaster = 10, pNight = 11, pDay = 12, pDusk = 13, pMorning = 14, pWet = 15, pCount = 16
+// parameter slots: 0…10 place gains, then these
+private let pMaster = 11, pNight = 12, pDay = 13, pDusk = 14, pMorning = 15, pWet = 16, pCount = 17
 
 // ---------------------------------------------------------------------------------- DSP building blocks
 private struct ARng {
@@ -453,24 +453,111 @@ private struct ClockBed {
     }
 }
 
+/// Forgotten Field: a breath of wind in the leaves, drops into still water, a koel far off by day, frogs after dark and in the rain.
+private struct FieldBed {
+    struct Frog {
+        var t: Float = 0, len: Float = 0.2, gap: Float = 0.6, left: Int32 = 0, rest: Float = 2, ph: Float = 0, tone: Float = 520, buzz: Float = 44, pan: Float = 0.5, amp: Float = 0
+        /// A call: a few croaks, each a throat's tone chopped into quick pulses; then a rest.
+        @inline(__always) mutating func tick(_ r: inout ARng, _ dt: Float, much: Float) -> Float {
+            if left == 0 {
+                rest -= dt
+                if rest <= 0 {
+                    left = Int32(2 + 6 * r.u()); t = 0; len = 0.13 + 0.14 * r.u(); gap = len + 0.16 + 0.35 * r.u()
+                    tone = 380 + 520 * r.u(); buzz = 34 + 26 * r.u(); pan = r.u(); amp = (0.35 + 0.65 * r.u()) * much; rest = 1.5 + 6 * r.u()
+                }
+                return 0
+            }
+            t += dt
+            if t >= gap { t = 0; left -= 1; return 0 }
+            guard t < len else { return 0 }
+            let p = t / len, pulse = 0.5 - 0.5 * cosf(2 * Float.pi * buzz * t)
+            adv(&ph, tone * (1 + 0.10 * p) * dt)
+            return (sin2pi(ph) + 0.35 * sin2pi(ph * 2) * pulse) * pulse * sinf(Float.pi * p) * amp
+        }
+    }
+    var wl = SVF(), wr = SVF(), hl = SVF(), hr = SVF(), gust = Drift(), slow = Drift()
+    var cd: Int32 = 0, dPos: Int32 = 0, dLen: Int32 = 0, dF: Float = 900, dPh: Float = 0, dAmp: Float = 0, dPan: Float = 0.5
+    var koelIn: Float = 9, calls: Int32 = 0, call: Float = 0, step: Float = 0, kPh: Float = 0, kPan: Float = 0.5, kAmp: Float = 0, air = SVF()
+    var frogs = (Frog(), Frog(rest: 3.1), Frog(rest: 4.7), Frog(rest: 1.2)), far = SVF()
+    var t1: Float = 0, ph1: Float = 0, phrase = Drift()
+    let gHi: Float, gFar: Float
+    init(sr: Float) { gHi = tg(2600, sr); gFar = tg(1700, sr); cd = Int32(sr * 2) }
+
+    @inline(__always) mutating func tick(_ r: inout ARng, _ sr: Float, _ dt: Float, night: Float, day: Float, wet: Float, _ l: inout Float, _ rt: inout Float) {
+        // the wind only just moves the leaves, and lies down in between
+        let g = gust.step(&r, sr, every: 7, rate: dt / 2.6), breath = 0.25 + 0.75 * slow.step(&r, sr, every: 15, rate: dt / 6)
+        let amp = (0.10 + 0.55 * g * g) * breath, gw = tg(340 + 420 * g, sr), leaves = g * g * breath * 0.20
+        l += (wl.run(r.n(), gw, 1.1).bp * amp + hl.run(r.n(), gHi, 0.9).bp * leaves) * 0.24
+        rt += (wr.run(r.n(), gw * 1.05, 1.1).bp * amp + hr.run(r.n(), gHi * 1.05, 0.9).bp * leaves) * 0.24
+
+        // a drop off a leaf or off the car: a short round note that runs up as the hole in the water closes
+        if dPos < dLen {
+            let p = Float(dPos) / Float(dLen)
+            adv(&dPh, dF * (1 + 0.55 * p * p) * dt)
+            let s = sin2pi(dPh) * min(1, p * 30) * expf(-5 * p) * dAmp
+            l += s * (1 - dPan * 0.7); rt += s * (0.3 + dPan * 0.7); dPos += 1
+        } else {
+            cd -= 1
+            if cd <= 0 {
+                dLen = Int32(sr * (0.05 + 0.06 * r.u())); dPos = 0; dF = 620 + 900 * r.u(); dAmp = 0.008 + 0.014 * r.u(); dPan = r.u()
+                cd = Int32(sr * (r.u() < 0.35 ? 0.18 + 0.3 * r.u() : 1.8 + 6 * r.u()))
+            }
+        }
+
+        // the koel: a rising "ko-el", again and again, each a little higher, from trees far across the fields
+        if day > 0.02 || calls > 0 {
+            if calls == 0 {
+                koelIn -= dt
+                if koelIn <= 0 { calls = Int32(4 + 4 * r.u()); call = 0; step = 0; kPan = r.u(); kAmp = 0.0055 * day * (0.5 + 0.5 * r.u()); koelIn = 28 + 50 * r.u() }
+            } else {
+                call += dt
+                if call >= 1.15 { call = 0; step += 1; calls -= 1 }
+                var s: Float = 0
+                if call < 0.52 {
+                    let first = call < 0.16, p = first ? call / 0.16 : (call - 0.16) / 0.36
+                    adv(&kPh, (first ? 880 + 60 * p : 1020 + 420 * sstep(0, 0.7, p)) * (1 + 0.035 * step) * dt)
+                    s = sin2pi(kPh) * sinf(Float.pi * p) * (first ? 0.55 : 1)
+                }
+                let a = air.run(s, gFar, 0.9).lp * kAmp
+                l += a * (1 - kPan * 0.5); rt += a * (0.5 + kPan * 0.5)
+            }
+        }
+
+        // frogs, two near and two far; and one kind of cricket
+        let chorus = max(night, 0.7 * wet)
+        if chorus > 0.02 {
+            let a = frogs.0.tick(&r, dt, much: chorus), b = frogs.1.tick(&r, dt, much: chorus)
+            let c = far.run(frogs.2.tick(&r, dt, much: chorus) + frogs.3.tick(&r, dt, much: chorus), gFar * 0.5, 0.8).lp * 0.5
+            l += (a * (1 - frogs.0.pan * 0.7) + b * (1 - frogs.1.pan * 0.7) + c) * 0.010
+            rt += (a * (0.3 + frogs.0.pan * 0.7) + b * (0.3 + frogs.1.pan * 0.7) + c) * 0.010
+        }
+        if night > 0.01 {
+            t1 += dt; if t1 >= 0.82 { t1 -= 0.82 }
+            adv(&ph1, 4420 * dt)
+            let s = sin2pi(ph1) * chirpEnv(t1, pulses: 3, spacing: 0.032, width: 0.020) * sstep(0.35, 0.5, phrase.step(&r, sr, every: 8, rate: dt / 0.6)) * night * (1 - 0.8 * wet) * 0.006
+            l += s; rt += s * 0.6
+        }
+    }
+}
+
 // ---------------------------------------------------------------------------------- the synth
 private struct AmbienceSynth {
     let sr: Float, dt: Float
     var rng = ARng(s: 0x9E3779B9)
-    var g = (Float(0), Float(0), Float(0), Float(0), Float(0), Float(0), Float(0), Float(0), Float(0), Float(0))
+    var g = (Float(0), Float(0), Float(0), Float(0), Float(0), Float(0), Float(0), Float(0), Float(0), Float(0), Float(0))
     var master: Float = 0
     var night: Float = 0, day: Float = 0, dusk: Float = 1, morning: Float = 0, wet: Float = 0
     var meadow: MeadowBed, space: SpaceBed, deep: DeepBed, pond: PondBed, shower: RainBed, rain: RainBed, aurora: AuroraBed, clouds: CloudsBed
-    var shore: ShoreBed, paper: PaperBed, clock: ClockBed
+    var shore: ShoreBed, paper: PaperBed, clock: ClockBed, field: FieldBed
     let kGain: Float, kMaster: Float, kLight: Float
     /// per-place loudness trims (measured offline so each bed sits around −30 dBFS RMS)
-    static let trim: (Float, Float, Float, Float, Float, Float, Float, Float, Float, Float) = (0.61, 4.3, 1.33, 2.55, 2.55, 4.3, 1.93, 1.2, 4.0, 2.2)
+    static let trim: (Float, Float, Float, Float, Float, Float, Float, Float, Float, Float, Float) = (0.61, 4.3, 1.33, 2.55, 2.55, 4.3, 1.93, 1.2, 4.0, 2.2, 2.5)
 
     init(sampleRate: Float) {
         sr = sampleRate; dt = 1 / sampleRate
         meadow = MeadowBed(sr: sr); space = SpaceBed(sr: sr); deep = DeepBed(sr: sr); pond = PondBed(sr: sr); shower = RainBed(sr: sr)   // (when it rains on the pond)
         rain = RainBed(sr: sr); aurora = AuroraBed(sr: sr); clouds = CloudsBed(sr: sr)
-        shore = ShoreBed(sr: sr); paper = PaperBed(sr: sr); clock = ClockBed(sr: sr)
+        shore = ShoreBed(sr: sr); paper = PaperBed(sr: sr); clock = ClockBed(sr: sr); field = FieldBed(sr: sr)
         kGain = 1 - expf(-1 / (0.35 * sr)); kMaster = 1 - expf(-1 / (0.8 * sr)); kLight = 1 - expf(-1 / (3 * sr))
     }
 
@@ -482,6 +569,7 @@ private struct AmbienceSynth {
             g.0 += (P[0] - g.0) * kGain; g.1 += (P[1] - g.1) * kGain; g.2 += (P[2] - g.2) * kGain
             g.3 += (P[3] - g.3) * kGain; g.4 += (P[4] - g.4) * kGain; g.5 += (P[5] - g.5) * kGain
             g.6 += (P[6] - g.6) * kGain; g.7 += (P[7] - g.7) * kGain; g.8 += (P[8] - g.8) * kGain; g.9 += (P[9] - g.9) * kGain
+            g.10 += (P[10] - g.10) * kGain
             if i & 63 == 0 {
                 night += (P[pNight] - night) * kLight * 64; day += (P[pDay] - day) * kLight * 64
                 dusk += (P[pDusk] - dusk) * kLight * 64; morning += (P[pMorning] - morning) * kLight * 64
@@ -511,6 +599,12 @@ private struct AmbienceSynth {
             if g.7 > gate { var a: Float = 0, b: Float = 0; shore.tick(&rng, sr, dt, &a, &b); l += a * g.7 * t.7; r += b * g.7 * t.7 }
             if g.8 > gate { var a: Float = 0, b: Float = 0; paper.tick(&rng, sr, dt, &a, &b); l += a * g.8 * t.8; r += b * g.8 * t.8 }
             if g.9 > gate { var a: Float = 0, b: Float = 0; clock.tick(&rng, sr, dt, &a, &b); l += a * g.9 * t.9; r += b * g.9 * t.9 }
+            if g.10 > gate {
+                var a: Float = 0, b: Float = 0
+                field.tick(&rng, sr, dt, night: night + 0.5 * dusk, day: (day + 0.4 * dusk) * (1 - 0.9 * min(1, wet * 1.3)), wet: min(1, wet), &a, &b)
+                l += a * g.10 * t.10; r += b * g.10 * t.10
+                if wet > 0.01 { var c: Float = 0, d: Float = 0; shower.tick(&rng, sr, dt, &c, &d); let k = g.10 * t.4 * min(1, wet * 1.2); l += c * k; r += d * k }
+            }
             // gentle safety limiter: transparent at normal levels, never clips
             L[i] = tanhf(l * master)
             R[i] = tanhf(r * master)
@@ -653,7 +747,7 @@ final class Ambience {
     }
 
     // ------------------------------------------------------------------ offline test (no speakers needed)
-    /// `--audio-test <out.wav> <place name or 0-9> <seconds> [to-place]`: renders the same DSP
+    /// `--audio-test <out.wav> <place name or 0-10> <seconds> [to-place]`: renders the same DSP
     /// offline at 48 kHz (crossfading to `to-place` over the run if given), writes a 16-bit WAV and
     /// prints peak / RMS levels and how much faster than real time it ran. JOURNEY_HOUR applies.
     static func offlineTest(_ a: [String]) -> Int32 {

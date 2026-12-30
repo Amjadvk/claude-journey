@@ -27,6 +27,20 @@ final class GPU {
     static let samples = 4
     /// Where the .metal sources live (a screen saver sets this to its own bundle).
     static var shaderDir: URL?
+    /// The folder of what was made ahead of time (baked pictures and meshes): "Art" beside the shaders in the project, in the screen saver
+    /// and in the lock screen's extension. The app carries only the extension's copy (twice would be too big a download) and reads it there.
+    static var artDir: URL? {
+        let shaders = knobs["SHADERS"].map { URL(fileURLWithPath: $0) } ?? shaderDir ?? Bundle.main.resourceURL?.appendingPathComponent("Shaders")
+        let beside = shaders?.deletingLastPathComponent().appendingPathComponent("Art")
+        if let b = beside, FileManager.default.fileExists(atPath: b.path) { return b }
+        let inside = Bundle.main.bundleURL.appendingPathComponent("Contents/Extensions/ClaudeJourneyLockScreen.appex/Contents/Resources/Art")
+        return FileManager.default.fileExists(atPath: inside.path) ? inside : beside
+    }
+    /// One baked file; it is mapped, not read, so only what is used takes memory.
+    static func art(_ name: String) throws -> Data {
+        guard let f = artDir?.appendingPathComponent(name), let d = try? Data(contentsOf: f, options: .alwaysMapped) else { throw JourneyError(description: "missing art \(name)") }
+        return d
+    }
     let depthWrite: MTLDepthStencilState
     let depthRead: MTLDepthStencilState
     let depthOff: MTLDepthStencilState
@@ -261,12 +275,13 @@ struct Leg { let place: Int; let start: Double; let end: Double }
 
 /// Where each place sits in the journey (the order of Engine.stops).
 enum Place {
-    static let meadow = 0, space = 1, deep = 2, rain = 3, aurora = 4, clouds = 5, pond = 6, shore = 7, paper = 8, clock = 9, count = 10
+    static let meadow = 0, space = 1, deep = 2, rain = 3, aurora = 4, clouds = 5, pond = 6, shore = 7, paper = 8, clock = 9, field = 10, count = 11
     /// What the journey and the menus have to know of a place that isn't built: the same as in its own file.
     static let cards: [(name: String, arrives: Channel, leaves: Channel, alwaysNight: Bool)] = [
         ("The Meadow", .sky, .up, false), ("Deep Space", .up, .down, false), ("The Deep", .down, .dark, false), ("Rainy Window", .dark, .sky, false),
         ("Aurora Lake", .dark, .sky, true), ("The Highlands", .up, .up, false), ("Koi Pond", .down, .sky, false), ("Glowing Shore", .sky, .dark, false),
-        ("Paper Valley", .sky, .dark, false), ("Clockwork", .dark, .sky, false)]
+        ("Paper Valley", .sky, .dark, false), ("Clockwork", .dark, .sky, false),
+        ("Forgotten Field", .sky, .sky, false)]
 }
 
 final class Journey {
@@ -419,6 +434,7 @@ final class Journey {
                 if o == Place.shore { w = nightNow ? 2.4 : 0.6 }           // the shore: mostly after dark, when it glows
                 if o == Place.paper { w = 0.7 }
                 if o == Place.clock { w = 1.3 }
+                if o == Place.field { w = nightNow ? 0.9 : 1.5 }           // the old field: mornings and evenings suit it best
                 if o == Place.space && place == Place.meadow { w = nightNow ? 1.6 : 0.8 }   // straight up into space at night
                 if let prev = out.dropLast().last, prev.place == o { w *= 0.5 }
                 return w
@@ -519,7 +535,11 @@ final class Journey {
         guard i >= 0 && i < count else { return }
         self.brisk = brisk
         touring = false; tour = []
-        if scheduled { overrideUntil = nextChange(after: wall) }
+        if scheduled {
+            overrideUntil = nextChange(after: wall)
+            // chosen shortly before the day's route moves on: it would be over before we are there, so it lasts for the stay after that too
+            if overrideUntil - wall < travel + min(stay, 300) { overrideUntil = nextChange(after: overrideUntil) }
+        }
         if travelP != nil, i == target { return }          // (that is where we are going)
         if travelP != nil { index = target ?? index; target = nil; travelP = nil }
         wanted = nil
@@ -697,7 +717,8 @@ final class Engine {
         case Place.pond: return try LotusStop(gpu: gpu, shared: shared, quality: quality)
         case Place.shore: return try ShoreStop(gpu: gpu, shared: shared, quality: quality)
         case Place.paper: return try PaperStop(gpu: gpu, shared: shared, quality: quality)
-        default: return try ClockStop(gpu: gpu, shared: shared, quality: quality)
+        case Place.clock: return try ClockStop(gpu: gpu, shared: shared, quality: quality)
+        default: return try FieldStop(gpu: gpu, shared: shared, quality: quality)
         }
     }
 
@@ -837,12 +858,12 @@ final class Engine {
         if i < Place.count { buildNow(i) }
         if journey.travelP == nil { letGo(but: i) }
         let v = visit(for: i, leg: leg)
-        if i == Place.pond { pondWet = v.wet }
+        if i == Place.pond || i == Place.field { wetWater = v.wet }
         stops[i].prepare(v)
         shared.settle.expect(v, at: i)
     }
     /// how hard it rains on the pond this time, for its sound
-    private var pondWet: Float = 0
+    private var wetWater: Float = 0
 
     /// One special moment a day at a set time, the same on every Mac: the rarest moment that suits the
     /// place and the light on a leg between late morning and evening.
@@ -938,7 +959,7 @@ final class Engine {
         if let a = ambience {
             let p = Float(journey.travelP ?? 0)
             a.update(current: currentName, next: journey.travelP != nil ? nextName : nil,
-                     mix: journey.travelP == nil ? 0 : smooth(0.35, 0.85, p), world: world, wet: pondWet)
+                     mix: journey.travelP == nil ? 0 : smooth(0.35, 0.85, p), world: world, wet: wetWater)
         }
     }
 

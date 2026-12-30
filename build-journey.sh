@@ -47,7 +47,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 PLIST
 # ---- lock-screen wallpaper extension (lockext/), bundled inside the app ----
 EXT="$APP/Contents/Extensions/ClaudeJourneyLockScreen.appex"
-mkdir -p "$EXT/Contents/MacOS" "$EXT/Contents/Resources/Shaders"
+mkdir -p "$EXT/Contents/MacOS" "$EXT/Contents/Resources/Shaders" "$EXT/Contents/Resources/Art"
 pids=()
 for ARCH in arm64 x86_64; do
   swiftc -O -j 4 -parse-as-library -target $ARCH-apple-macos14 -module-name ClaudeJourneyLockScreen \
@@ -62,7 +62,8 @@ for P in $pids; do wait $P; done
 lipo -create "$TMP"/ClaudeJourneyLockScreen-arm64 "$TMP"/ClaudeJourneyLockScreen-x86_64 \
   -output "$EXT/Contents/MacOS/ClaudeJourneyLockScreen"
 cp journey/shaders/*.metal "$EXT/Contents/Resources/Shaders/"
-cp lockext/still.png "$EXT/Contents/Resources/still.png"
+ditto journey/Art "$EXT/Contents/Resources/Art"      # (the only copy: the app reads it from here, see GPU.artDir)
+cp lockext/still.heic "$EXT/Contents/Resources/still.heic"
 cat > "$EXT/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

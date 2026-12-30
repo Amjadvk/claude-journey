@@ -16,7 +16,7 @@ final class SettleFireflies: SettleKind {
 
     /// Dry nights at the Meadow, the shore and the pond, not where it is winter.
     static func wants(_ n: SettleNow) -> Float {
-        guard n.place == Place.meadow || n.place == Place.shore || n.place == Place.pond, n.wet < 0.05, !n.snowing, n.season.snow < 0.1 else { return 0 }
+        guard n.place == Place.meadow || n.place == Place.shore || n.place == Place.pond || n.place == Place.field, n.wet < 0.05, !n.snowing, n.season.snow < 0.1 else { return 0 }
         return smooth(0.55, 0.9, n.night) * (n.place == Place.pond ? 0.9 : 0.75) * (1 - 0.8 * n.season.bare)
     }
 

@@ -1,5 +1,18 @@
 # Changelog
 
+## 3.6.0
+
+**New place: the Forgotten Field**
+
+- An old paddy field at the edge of the jungle. Somebody left a sports car there many years ago, and the rice has grown up around it: worn stripes on tired white paint, moss on the sills, creepers over the roof, one end of the big wing broken. Clawper sits on the bonnet.
+- The wind runs over the rice in long waves, and your pointer leaves a path through it that slowly stands up again.
+- Mist at dawn, a grey noon, low gold in the evening, fireflies and the moon at night. Rain darkens the paint and runs down the glass.
+- An egret, a frog and a water buffalo come by. And on a rare night one of the old lamps opens.
+
+**Fixed**
+
+- A place chosen in the menu shortly before the journey moved on was left again after about a minute. It now stays for its full time.
+
 ## 3.5.0
 
 - Deep Space has a second view. On one day in three Clawper sits on a pile of ice in the rings of a giant planet: bands of cloud with slow whirls, the planet's shadow across the rings, long shadows in the evening, and at night only its thin sunlit edge and the stars. Move the pointer through the ice near you and the pieces drift apart, bump into each other and settle again. On all other days it is still the flight over India.

@@ -21,7 +21,7 @@ final class SettleRain: SettleKind {
     static func wants(_ n: SettleNow) -> Float {
         switch n.place {
         case Place.rain: return 1
-        case Place.pond: return n.snowing ? 0 : n.wet
+        case Place.pond, Place.field: return n.snowing ? 0 : n.wet
         case Place.meadow, Place.shore: return n.snowing ? 0 : smooth(0.45, 0.9, n.wet)
         default: return 0
         }

@@ -16,6 +16,7 @@ swiftc -O -target arm64-apple-macos13 -module-name ClaudeJourneySaver -emit-libr
   $SRCS journey-saver/*.swift \
   -framework Cocoa -framework Metal -framework MetalKit -framework ScreenSaver -framework AVFoundation
 cp journey/shaders/*.metal "$OUT/Contents/Resources/Shaders/"
+ditto journey/Art "$OUT/Contents/Resources/Art"
 cat > "$OUT/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

@@ -32,7 +32,7 @@ cat > "$EXT/Contents/Info.plist" <<PLIST
   <key>LSMinimumSystemVersion</key><string>14.0</string>
 </dict></plist>
 PLIST
-mkdir -p "$EXT/Contents/Resources/Shaders"; [ -f still.png ] && cp still.png "$EXT/Contents/Resources/still.png"
+mkdir -p "$EXT/Contents/Resources/Shaders"; [ -f still.heic ] && cp still.heic "$EXT/Contents/Resources/still.heic"
 cp ../journey/shaders/*.metal "$EXT/Contents/Resources/Shaders/"   # the engine compiles these at runtime
 cat > "$OUT/ext.entitlements" <<ENT
 <?xml version="1.0" encoding="UTF-8"?>

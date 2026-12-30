@@ -45,6 +45,10 @@ enum Moments {
         Info(key: "paper.whale", name: "The paper whale", place: Place.paper, rarity: .uncommon, night: nil, lasts: 40),
         Info(key: "clock.ladybird", name: "A ladybird on the gears", place: Place.clock, rarity: .uncommon, night: nil, lasts: 40),
         Info(key: "clock.chime", name: "The chime", place: Place.clock, rarity: .common, night: nil, lasts: 12),
+        Info(key: "field.egret", name: "An egret comes by", place: Place.field, rarity: .common, night: false, lasts: 40),
+        Info(key: "field.frog", name: "A frog on the bonnet", place: Place.field, rarity: .common, night: nil, lasts: 12),
+        Info(key: "field.buffalo", name: "The water buffalo", place: Place.field, rarity: .uncommon, night: false, lasts: 70),
+        Info(key: "field.lamp", name: "The old lamp coming on", place: Place.field, rarity: .legendary, night: true, lasts: 26),
     ]
     /// the ones with a day of their own: never the special moment of any other
     static let dated: Set<String> = ["newyear.midnight"]

@@ -216,3 +216,6 @@ SLSSpaceAddWindowsAndRemoveFromSpaces(cid, space, [wid], 7)) IS composited over 
   ScreenSaverEngine, which locks and plays the journey via our Idle-slot extension — no hole. Verified 16:47 by
   synthesising ⌃⌘J: saver started, extension acquired, first live frame. "Use on Lock Screen" + the idle saver
   still work as before.
+
+## Size of the download (2026-12-30)
+- The store's host refuses files over 25 MiB. The still is a .heic now (was an 11 MB .png), and journey/Art is only in this extension: the app reads it from here (GPU.artDir).

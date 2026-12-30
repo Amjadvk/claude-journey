@@ -18,7 +18,7 @@ final class SettleButterflies: SettleKind {
 
     /// Dry, warm hours of the day, in the Meadow and at the pond, not in winter where there is one.
     static func wants(_ n: SettleNow) -> Float {
-        guard n.place == Place.meadow || n.place == Place.pond, n.wet < 0.05, !n.snowing, n.season.snow < 0.1 else { return 0 }
+        guard n.place == Place.meadow || n.place == Place.pond || n.place == Place.field, n.wet < 0.05, !n.snowing, n.season.snow < 0.1 else { return 0 }
         return smooth(8, 9.5, n.hour) * (1 - smooth(16.8, 17.8, n.hour)) * (n.place == Place.meadow ? 0.9 : 0.7) * (1 - 0.7 * n.season.bare)
     }
 

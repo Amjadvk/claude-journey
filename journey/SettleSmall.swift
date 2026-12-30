@@ -114,7 +114,7 @@ final class SettleFrogs: SettleKind {
     static let needs = SettleNeeds(width: 60, height: 60, still: 45, atMost: 1, corner: 40)
     /// Rather in the evening and in the wet, when the butterflies are away; not in the cold.
     static func wants(_ n: SettleNow) -> Float {
-        guard n.place == Place.pond, !n.snowing, n.season.snow < 0.1 else { return 0 }
+        guard n.place == Place.pond || n.place == Place.field, !n.snowing, n.season.snow < 0.1 else { return 0 }
         return min(1, 0.22 + 0.45 * (n.dusk + n.night) + 0.5 * n.wet) * (1 - 0.6 * n.season.bare)
     }
     private let pso: MTLRenderPipelineState
